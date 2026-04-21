@@ -1,0 +1,27 @@
+[project]
+name = "platform-api"
+version = "0.1.0"
+description = "FastAPI middleware for the incident analytics platform"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi",
+  "uvicorn[standard]",
+  "sqlalchemy",
+  "psycopg2-binary",
+  "alembic",
+  "pydantic-settings",
+  "python-dotenv",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.uv]
+dev-dependencies = [
+  "pytest",
+  "httpx",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]

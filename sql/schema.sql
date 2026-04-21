@@ -1,0 +1,7 @@
+-- Consolidated schema entry point.
+-- The actual DDL is split into migration files under `sql/migrations/`.
+--
+-- 001_init.sql
+-- 002_links_history.sql
+-- 003_analytics.sql
+-- 004_indexes.sql
