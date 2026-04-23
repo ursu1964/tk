@@ -3,6 +3,7 @@ from __future__ import annotations
 from math import sqrt
 from typing import Any
 
+from app.ai.memory.embedding_provider import build_embedding_bundle
 from app.ai.memory.retriever import build_topic_key
 
 SEMANTIC_MEMORY: list[dict[str, Any]] = []
@@ -14,14 +15,27 @@ def _normalize(vector: list[float]) -> list[float]:
 
 
 def store(context: dict[str, Any], action: dict[str, Any] | str, result: dict[str, Any], embedding: dict[str, Any], db=None) -> dict[str, Any]:
-    vector = [float(value) for value in (embedding.get("global_embedding") or [])]
     incident_id = str(context.get("incident_id") or context.get("incident_detail", {}).get("sys_id") or "unknown")
     action_name = str(action.get("action") if isinstance(action, dict) else action)
     result_status = str(result.get("status", "shadow"))
     success = bool(result.get("shadow", {}).get("status") == "simulated" or result.get("live", {}).get("status") in {"executed", "completed", "success"})
     summary = f"{incident_id} {action_name} {result_status}"
+    embedding_bundle = build_embedding_bundle(
+        context.get("summary"),
+        context.get("zone"),
+        context.get("business_effect"),
+        context.get("observability_summary"),
+        action_name,
+        result_status,
+        result.get("shadow", {}).get("reason"),
+        result.get("live", {}).get("status"),
+        summary,
+    )
+    vector = [float(value) for value in (embedding_bundle.get("global_embedding") or embedding.get("global_embedding") or [])]
+    embedding_model = str(embedding_bundle.get("embedding_model") or embedding.get("embedding_model") or "hash_v1")
+    embedding_version = str(embedding_bundle.get("embedding_version") or embedding.get("embedding_version") or "1")
+    embedding_kind = str(embedding_bundle.get("embedding_kind") or embedding.get("embedding_kind") or "heuristic")
     topic_key = build_topic_key(
-        incident_id,
         action_name,
         result_status,
         context.get("summary"),
@@ -38,6 +52,10 @@ def store(context: dict[str, Any], action: dict[str, Any] | str, result: dict[st
         "summary": summary,
         "topic_key": topic_key,
         "success": success,
+        "embedding_model": embedding_model,
+        "embedding_version": embedding_version,
+        "embedding_kind": embedding_kind,
+        "embedding_provider": embedding_bundle.get("embedding_model"),
     }
     SEMANTIC_MEMORY.append(
         {
@@ -48,6 +66,10 @@ def store(context: dict[str, Any], action: dict[str, Any] | str, result: dict[st
             "summary": summary,
             "topic_key": topic_key,
             "success": success,
+            "embedding_model": embedding_model,
+            "embedding_version": embedding_version,
+            "embedding_kind": embedding_kind,
+            "embedding_provider": embedding_bundle.get("embedding_model"),
         }
     )
     if db is not None:
@@ -62,11 +84,18 @@ def store(context: dict[str, Any], action: dict[str, Any] | str, result: dict[st
             result_status=result_status,
             success=success,
             summary=summary[:500],
+            embedding_vector=vector,
+            embedding_model=embedding_model,
+            embedding_version=embedding_version,
+            embedding_kind=embedding_kind,
             data={
                 "incident_id": record["incident_id"],
                 "action": action,
                 "result": result,
                 "embedding": vector,
+                "embedding_model": embedding_model,
+                "embedding_version": embedding_version,
+                "embedding_kind": embedding_kind,
                 "summary": summary,
                 "topic_key": topic_key,
                 "success": success,

@@ -51,6 +51,12 @@ class Settings(BaseSettings):
     MCP_OBSERVABILITY_URL: str | None = None
     MCP_TIMEOUT_SECONDS: int = 5
 
+    EMBEDDING_PROVIDER: str = "hash"
+    EMBEDDING_MODEL: str = "text-embedding-3-small"
+    EMBEDDING_API_BASE_URL: str = "https://api.openai.com/v1"
+    EMBEDDING_API_KEY: str | None = None
+    EMBEDDING_TIMEOUT_SECONDS: int = 20
+
     KUBERNETES_ENABLED: bool = False
     KUBERNETES_API_SERVER: str | None = "https://kubernetes.default.svc"
     KUBERNETES_NAMESPACE: str = "default"

@@ -8,6 +8,7 @@ from typing import Any, Iterable
 
 from sqlalchemy import or_
 
+from app.ai.memory.embedding_provider import build_embedding_bundle
 from app.models.agent_memory import AgentMemory
 
 TOKEN_RE = re.compile(r"[a-z0-9]{3,}")
@@ -118,17 +119,19 @@ def _collect_text_tokens(part: Any) -> list[str]:
 
 
 def build_query_embedding_from_text(*parts: Any, dim: int = EMBEDDING_DIM) -> list[float]:
-    tokens: list[str] = []
-    for part in parts:
-        tokens.extend(_collect_text_tokens(part))
-    if not tokens:
+    bundle = build_embedding_bundle(*parts)
+    vector = bundle.get("global_embedding") or []
+    if not isinstance(vector, list):
         return [0.0] * dim
-    vector = [0.0] * dim
-    for token in tokens:
-        bucket = sum(ord(ch) for ch in token) % dim
-        vector[bucket] += 1.0
-    norm = math.sqrt(sum(value * value for value in vector)) or 1.0
-    return [round(value / norm, 6) for value in vector]
+    result: list[float] = []
+    for value in vector:
+        try:
+            result.append(float(value))
+        except (TypeError, ValueError):
+            continue
+    if not result:
+        return [0.0] * dim
+    return result
 
 
 def _safe_float_list(values: Any) -> list[float]:
@@ -246,7 +249,7 @@ def _score_memory(
     row_tokens = set(_normalize_token_text(row_text))
     token_overlap = len(query_tokens & row_tokens) / max(1, len(query_tokens))
 
-    row_embedding = _safe_float_list(data.get("embedding"))
+    row_embedding = _safe_float_list(row.embedding_vector or data.get("embedding"))
     embedding_score = _cosine_similarity(query_embedding, row_embedding) if query_embedding and row_embedding else 0.0
 
     age_hours = 0.0
@@ -328,7 +331,7 @@ def retrieve_similar_memories(
 
     tokens = set(_normalize_token_text(query_text))
     embedding = [float(value) for value in (query_embedding or []) if value is not None]
-    topic_key = build_topic_key(query_text, incident_id)
+    topic_key = build_topic_key(query_text)
 
     query = db.query(AgentMemory).filter(or_(AgentMemory.context_type.in_(context_types), AgentMemory.context_type == "cognitive_pipeline"))
     rows = query.order_by(AgentMemory.created_at.desc()).limit(200).all()
@@ -363,6 +366,10 @@ def retrieve_similar_memories(
             "match_reasons": notes,
             "topic_key": row.topic_key or data.get("topic_key") or topic_key,
             "data": data,
+            "embedding_model": row.embedding_model or data.get("embedding_model"),
+            "embedding_version": row.embedding_version or data.get("embedding_version"),
+            "embedding_kind": row.embedding_kind or data.get("embedding_kind") or ("semantic" if row.embedding_model and row.embedding_model != "hash_v1" else "heuristic"),
+            "match_type": "semantic" if (row.embedding_kind or data.get("embedding_kind")) == "semantic" or (row.embedding_model and row.embedding_model != "hash_v1" and embedding_score >= 0.35) else "heuristic",
         }
         scored.append((score, memory_result))
 

@@ -62,10 +62,14 @@ export default function MemoryEvidenceCard({
                 <div className="flex flex-wrap gap-2">
                   <span className="project-chip">Score: {formatScore(memory.score)}</span>
                   <span className="project-chip">Source: {memory.source}</span>
+                  {memory.match_type ? (
+                    <span className="project-chip">Match: {memory.match_type === "semantic" ? "semantic" : "heuristic"}</span>
+                  ) : null}
                   {"topic_key" in memory && memory.topic_key ? <span className="project-chip">Key: {String(memory.topic_key)}</span> : null}
                   {typeof memory.freshness === "number" ? <span className="project-chip">Freshness: {formatScore(memory.freshness)}</span> : null}
                   {memory.success === true ? <span className="project-chip">Outcome: worked</span> : null}
                   {memory.success === false ? <span className="project-chip">Outcome: caution</span> : null}
+                  {memory.embedding_model ? <span className="project-chip">Model: {memory.embedding_model}</span> : null}
                 </div>
               </div>
               <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">

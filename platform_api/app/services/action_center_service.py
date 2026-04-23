@@ -46,7 +46,6 @@ class ActionCenterService:
             trace_context.get("ticketing_context", {}).get("business_effect") if isinstance(trace_context.get("ticketing_context"), dict) else None,
             trace_context.get("cmdb_context", {}).get("business_effect") if isinstance(trace_context.get("cmdb_context"), dict) else None,
             trace_context.get("observability_context", {}).get("summary") if isinstance(trace_context.get("observability_context"), dict) else None,
-            payload.get("incident_id"),
         )
         incident_id = str(payload.get("incident_id") or "")
         if not memory_query and not incident_id:
@@ -62,7 +61,6 @@ class ActionCenterService:
                 trace_context.get("ticketing_context", {}).get("business_effect") if isinstance(trace_context.get("ticketing_context"), dict) else None,
                 trace_context.get("cmdb_context", {}).get("business_effect") if isinstance(trace_context.get("cmdb_context"), dict) else None,
                 trace_context.get("observability_context", {}).get("summary") if isinstance(trace_context.get("observability_context"), dict) else None,
-                payload.get("incident_id"),
             ),
             incident_id=incident_id or None,
             limit=5,

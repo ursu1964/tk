@@ -872,6 +872,10 @@ export type RetrievedMemory = {
   source: string;
   topic_key?: string | null;
   success?: boolean | null;
+  match_type?: "semantic" | "heuristic" | null;
+  embedding_model?: string | null;
+  embedding_version?: string | null;
+  embedding_kind?: string | null;
   freshness?: number;
   age_hours?: number;
   created_at?: string | null;

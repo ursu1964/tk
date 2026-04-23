@@ -45,7 +45,6 @@ class CognitiveService:
         topic_key = str(
             data.get("topic_key")
             or build_topic_key(
-                incident_id,
                 action_text,
                 result_status,
                 data.get("memory_query"),
