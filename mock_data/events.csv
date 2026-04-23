@@ -1,0 +1,4 @@
+event_time,source,severity,message,correlation_id,cmdb_ci
+2026-04-20T09:58:00,monitoring,critical,CPU spike detected on server-01,ABC123,server-01
+2026-04-20T10:57:00,observability,high,Orders API 5xx spike detected,XYZ456,server-02
+2026-04-20T11:05:00,monitoring,warning,Memory pressure detected on server-03,,server-03

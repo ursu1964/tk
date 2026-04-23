@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["entropy", "samples", "classification"],
+  "properties": {
+    "entropy": {"type": "number"},
+    "samples": {"type": "integer"},
+    "classification": {"type": "string"},
+    "incident_count": {"type": "integer"},
+    "event_count": {"type": "integer"},
+    "time_series": {
+      "type": "array",
+      "items": {"type": "number"}
+    }
+  },
+  "additionalProperties": true
+}

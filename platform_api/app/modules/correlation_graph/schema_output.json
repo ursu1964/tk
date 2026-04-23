@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["graph", "time_series", "event_count"],
+  "properties": {
+    "graph": {
+      "type": "object",
+      "required": ["nodes", "edges"],
+      "properties": {
+        "nodes": {"type": "array"},
+        "edges": {"type": "array"}
+      }
+    },
+    "time_series": {
+      "type": "array",
+      "items": {"type": "number"}
+    },
+    "event_count": {"type": "integer"},
+    "correlation": {"type": "object"}
+  },
+  "additionalProperties": true
+}

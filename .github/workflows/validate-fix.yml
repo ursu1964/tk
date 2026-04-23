@@ -1,0 +1,83 @@
+name: Self-Healing Validate Fix
+
+on:
+  workflow_run:
+    workflows:
+      - Self-Healing Propose Fix
+    types:
+      - completed
+  workflow_dispatch:
+    inputs:
+      issue_type:
+        description: "Issue classification"
+        required: false
+        default: "unknown"
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: platform_api
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e . pytest httpx
+
+      - name: Run backend validation
+        working-directory: platform_api
+        run: |
+          python -m compileall app
+          pytest -q tests/test_self_healing_service.py tests/test_promotion_gate.py tests/test_production_verification.py tests/test_live_rollout_proof.py tests/test_observability_verification.py tests/test_deployment_readiness_verdict.py
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Run frontend build
+        working-directory: frontend
+        run: npm run build
+
+      - name: Build validation evidence
+        run: |
+          mkdir -p "${{ runner.temp }}/self-healing"
+          python scripts/self_healing_handoff.py \
+            --stage validate_fix \
+            --issue-type "${{ inputs.issue_type || 'unknown' }}" \
+            --issue-source "ci-validation" \
+            --summary "Validated fix candidate with backend tests and frontend build." \
+            --validation-status passed \
+            --approval-status pending \
+            --apply-status blocked \
+            --verification-status pending \
+            --rollback-status not_requested \
+            --note "Unit tests passed." \
+            --note "Frontend build passed." \
+            --out-json "${{ runner.temp }}/self-healing/validate-fix.json" \
+            --out-md "${{ runner.temp }}/self-healing/validate-fix.md"
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: self-healing-validate-fix
+          path: |
+            ${{ runner.temp }}/self-healing/validate-fix.json
+            ${{ runner.temp }}/self-healing/validate-fix.md
+          if-no-files-found: warn

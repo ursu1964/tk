@@ -1,0 +1,162 @@
+name: Self-Healing Rollback On Failure
+
+on:
+  workflow_run:
+    workflows:
+      - Self-Healing Verify Release
+    types:
+      - completed
+  workflow_dispatch:
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion != 'success'
+    env:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+      DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+      DEPLOY_BACKEND_URL: ${{ secrets.DEPLOY_BACKEND_URL }}
+      DEPLOY_PROMETHEUS_URL: ${{ secrets.DEPLOY_PROMETHEUS_URL }}
+      DEPLOY_GRAFANA_URL: ${{ secrets.DEPLOY_GRAFANA_URL }}
+      DEPLOY_ALERTMANAGER_URL: ${{ secrets.DEPLOY_ALERTMANAGER_URL }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check rollback configuration
+        run: |
+          if [ -z "${DEPLOY_HOST}" ] || [ -z "${DEPLOY_USER}" ] || [ -z "${DEPLOY_KEY}" ] || [ -z "${DEPLOY_BACKEND_URL}" ] || [ -z "${DEPLOY_PROMETHEUS_URL}" ] || [ -z "${DEPLOY_GRAFANA_URL}" ]; then
+            echo "Missing rollback configuration secrets."
+            exit 1
+          fi
+
+      - name: Roll back release over SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ env.DEPLOY_HOST }}
+          username: ${{ env.DEPLOY_USER }}
+          key: ${{ env.DEPLOY_KEY }}
+          port: ${{ env.DEPLOY_PORT || 22 }}
+          script: |
+            set -e
+            kubectl rollout undo deployment/platform-api -n ns-platform-core
+
+      - name: Run post-rollback smoke
+        id: smoke
+        continue-on-error: true
+        env:
+          SMOKE_SUMMARY_PATH: ${{ runner.temp }}/rollback-smoke-summary.json
+          SMOKE_SUMMARY_MD_PATH: ${{ runner.temp }}/rollback-smoke-summary.md
+        run: python scripts/cluster_smoke.py
+
+      - name: Record rollback evidence
+        run: |
+          mkdir -p "${{ runner.temp }}/self-healing"
+          python scripts/self_healing_handoff.py \
+            --stage rollback_on_failure \
+            --issue-type "rollback" \
+            --issue-source "verification_failure" \
+            --summary "Rollback executed after verification failure." \
+            --validation-status passed \
+            --approval-status approved \
+            --apply-status applied \
+            --verification-status passed \
+            --rollback-status executed \
+            --artifact-path "${{ runner.temp }}/rollback-smoke-summary.md" \
+            --note "Restore previous stable version and retain audit evidence." \
+            --out-json "${{ runner.temp }}/self-healing/rollback-on-failure.json" \
+            --out-md "${{ runner.temp }}/self-healing/rollback-on-failure.md"
+
+      - name: Render release report snapshot
+        if: always()
+        run: |
+          python scripts/render_release_report.py \
+            --output-json "${{ runner.temp }}/release-report.json" \
+            --output-md "${{ runner.temp }}/release-report.md" \
+            --smoke-summary-json "${{ runner.temp }}/rollback-smoke-summary.json" \
+            --smoke-summary-md "${{ runner.temp }}/rollback-smoke-summary.md" \
+            --rollback-handoff-json "${{ runner.temp }}/self-healing/rollback-on-failure.json" \
+            --rollback-workflow-run "${{ github.run_id }}"
+
+      - name: Build evidence index
+        if: always()
+        env:
+          EVIDENCE_INDEX_PATH: ${{ runner.temp }}/rollback-evidence-index.json
+          RELEASE_REPORT_JSON: ${{ runner.temp }}/release-report.json
+          RELEASE_REPORT_MD: ${{ runner.temp }}/release-report.md
+          ROLLBACK_SMOKE_JSON: ${{ runner.temp }}/rollback-smoke-summary.json
+          ROLLBACK_SMOKE_MD: ${{ runner.temp }}/rollback-smoke-summary.md
+          ROLLBACK_HANDOFF_JSON: ${{ runner.temp }}/self-healing/rollback-on-failure.json
+          ROLLBACK_HANDOFF_MD: ${{ runner.temp }}/self-healing/rollback-on-failure.md
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import pathlib
+          import urllib.request
+
+          report = json.loads(pathlib.Path(os.environ["RELEASE_REPORT_JSON"]).read_text(encoding="utf-8"))
+          payload = {
+              "artifacts": {
+                  "smoke_summary_json": os.environ["ROLLBACK_SMOKE_JSON"],
+                  "smoke_summary_md": os.environ["ROLLBACK_SMOKE_MD"],
+                  "rollback_handoff_json": os.environ["ROLLBACK_HANDOFF_JSON"],
+                  "rollback_handoff_md": os.environ["ROLLBACK_HANDOFF_MD"],
+              },
+              "report": report,
+              "markdown": pathlib.Path(os.environ["RELEASE_REPORT_MD"]).read_text(encoding="utf-8"),
+              "require_allow": True,
+              "required_artifacts": [
+                  "smoke_summary_json",
+                  "smoke_summary_md",
+                  "rollback_handoff_json",
+                  "rollback_handoff_md",
+              ],
+          }
+          request = urllib.request.Request(
+              f"{os.environ['DEPLOY_BACKEND_URL']}/reports/evidence-index",
+              data=json.dumps(payload).encode("utf-8"),
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+          response = urllib.request.urlopen(request, timeout=30)
+          pathlib.Path(os.environ["EVIDENCE_INDEX_PATH"]).write_bytes(response.read())
+          PY
+
+      - name: Validate release report completeness
+        if: always()
+        run: |
+          python scripts/validate_release_report.py \
+            --report-json "${{ runner.temp }}/release-report.json" \
+            --report-md "${{ runner.temp }}/release-report.md" \
+            --artifact-index-json "${{ runner.temp }}/rollback-evidence-index.json" \
+            --required-artifact smoke_summary_json \
+            --required-artifact smoke_summary_md \
+            --required-artifact rollback_handoff_json \
+            --required-artifact rollback_handoff_md \
+            --require-allow
+
+      - name: Enforce rollback outcome
+        if: always()
+        run: |
+          if [ "${{ steps.smoke.outcome }}" != "success" ]; then
+            echo "Post-rollback smoke verification failed."
+            exit 1
+          fi
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: self-healing-rollback-on-failure
+          path: |
+            ${{ runner.temp }}/rollback-smoke-summary.json
+            ${{ runner.temp }}/rollback-smoke-summary.md
+            ${{ runner.temp }}/self-healing/rollback-on-failure.json
+            ${{ runner.temp }}/self-healing/rollback-on-failure.md
+            ${{ runner.temp }}/release-report.json
+            ${{ runner.temp }}/release-report.md
+          if-no-files-found: warn

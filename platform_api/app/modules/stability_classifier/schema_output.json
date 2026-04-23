@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["stability_state", "entropy"],
+  "properties": {
+    "stability_state": {"type": "string"},
+    "entropy": {"type": "number"},
+    "lyapunov_exponent": {"type": "number"},
+    "incident_count": {"type": "integer"},
+    "event_count": {"type": "integer"}
+  },
+  "additionalProperties": true
+}

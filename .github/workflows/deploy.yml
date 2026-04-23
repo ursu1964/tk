@@ -1,0 +1,99 @@
+name: Deploy AI SRE Platform
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build backend image
+        run: docker build -t sre-backend ./platform_api
+
+      - name: Build frontend image
+        run: docker build --build-arg VITE_API_BASE_URL=http://localhost:8000 -t sre-frontend ./frontend
+
+      - name: Validate compose configuration
+        run: docker compose config
+
+  deploy:
+    needs: validate
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+      DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+      DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+
+    steps:
+      - name: Check deployment configuration
+        run: |
+          if [ -z "${DEPLOY_HOST}" ] || [ -z "${DEPLOY_USER}" ] || [ -z "${DEPLOY_KEY}" ] || [ -z "${DEPLOY_PATH}" ]; then
+            echo "Missing deployment configuration secrets."
+            exit 1
+          fi
+
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ env.DEPLOY_HOST }}
+          username: ${{ env.DEPLOY_USER }}
+          key: ${{ env.DEPLOY_KEY }}
+          port: ${{ env.DEPLOY_PORT || 22 }}
+          script: |
+            set -e
+            cd "${{ env.DEPLOY_PATH }}"
+            git pull --ff-only
+            ./scripts/deploy.sh .env.prod
+
+  smoke:
+    needs: deploy
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      DEPLOY_BACKEND_URL: ${{ secrets.DEPLOY_BACKEND_URL }}
+      DEPLOY_PROMETHEUS_URL: ${{ secrets.DEPLOY_PROMETHEUS_URL }}
+      DEPLOY_GRAFANA_URL: ${{ secrets.DEPLOY_GRAFANA_URL }}
+      DEPLOY_ALERTMANAGER_URL: ${{ secrets.DEPLOY_ALERTMANAGER_URL }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check smoke configuration
+        run: |
+          if [ -z "${DEPLOY_BACKEND_URL}" ] || [ -z "${DEPLOY_PROMETHEUS_URL}" ] || [ -z "${DEPLOY_GRAFANA_URL}" ]; then
+            echo "Missing smoke verification configuration secrets."
+            exit 1
+          fi
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run cluster smoke checks
+        env:
+          SMOKE_SUMMARY_PATH: ${{ runner.temp }}/cluster-smoke-summary.json
+          SMOKE_SUMMARY_MD_PATH: ${{ runner.temp }}/cluster-smoke-summary.md
+        run: python scripts/cluster_smoke.py
+
+      - name: Upload smoke summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cluster-smoke-summary
+          path: |
+            ${{ runner.temp }}/cluster-smoke-summary.json
+            ${{ runner.temp }}/cluster-smoke-summary.md
+          if-no-files-found: warn

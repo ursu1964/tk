@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["entropy", "lyapunov_exponent", "is_chaotic"],
+  "properties": {
+    "entropy": {"type": "number"},
+    "lyapunov_exponent": {"type": "number"},
+    "is_chaotic": {"type": "boolean"},
+    "time_series": {
+      "type": "array",
+      "items": {"type": "number"}
+    }
+  },
+  "additionalProperties": true
+}

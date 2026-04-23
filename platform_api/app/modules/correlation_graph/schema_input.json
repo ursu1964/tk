@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["events"],
+  "properties": {
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "source": {"type": "string"},
+          "target": {"type": "string"},
+          "severity": {"type": "number"}
+        },
+        "required": ["target"],
+        "additionalProperties": true
+      }
+    }
+  },
+  "additionalProperties": true
+}

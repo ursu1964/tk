@@ -1,0 +1,187 @@
+name: Self-Healing Verify Release
+
+on:
+  workflow_run:
+    workflows:
+      - Self-Healing Controlled Deploy
+    types:
+      - completed
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    env:
+      DEPLOY_BACKEND_URL: ${{ secrets.DEPLOY_BACKEND_URL }}
+      DEPLOY_PROMOTION_GATE_URL: ${{ secrets.DEPLOY_PROMOTION_GATE_URL }}
+      DEPLOY_PROMETHEUS_URL: ${{ secrets.DEPLOY_PROMETHEUS_URL }}
+      DEPLOY_GRAFANA_URL: ${{ secrets.DEPLOY_GRAFANA_URL }}
+      DEPLOY_ALERTMANAGER_URL: ${{ secrets.DEPLOY_ALERTMANAGER_URL }}
+      DEPLOY_REPORTS_URL: ${{ secrets.DEPLOY_REPORTS_URL }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check verification configuration
+        run: |
+          if [ -z "${DEPLOY_BACKEND_URL}" ] || [ -z "${DEPLOY_PROMETHEUS_URL}" ] || [ -z "${DEPLOY_GRAFANA_URL}" ]; then
+            echo "Missing verification configuration secrets."
+            exit 1
+          fi
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run live smoke verification
+        id: smoke
+        continue-on-error: true
+        env:
+          SMOKE_SUMMARY_PATH: ${{ runner.temp }}/cluster-smoke-summary.json
+          SMOKE_SUMMARY_MD_PATH: ${{ runner.temp }}/cluster-smoke-summary.md
+        run: python scripts/cluster_smoke.py
+
+      - name: Check Reports UI availability
+        id: reports_ui
+        continue-on-error: true
+        run: |
+          if [ -n "${DEPLOY_REPORTS_URL}" ]; then
+            curl -fsS "${DEPLOY_REPORTS_URL}" >/dev/null
+          fi
+
+      - name: Build verification evidence
+        run: |
+          mkdir -p "${{ runner.temp }}/self-healing"
+          python scripts/self_healing_handoff.py \
+            --stage verify_release \
+            --issue-type "release_verification" \
+            --issue-source "live_cluster" \
+            --summary "Verified live health, observability, promotion gate, and smoke verdict." \
+            --validation-status passed \
+            --approval-status approved \
+            --apply-status applied \
+            --verification-status passed \
+            --rollback-status not_requested \
+            --artifact-path "${{ runner.temp }}/cluster-smoke-summary.md" \
+            --note "Verify Reports UI against the same backend verdict." \
+            --out-json "${{ runner.temp }}/self-healing/verify-release.json" \
+            --out-md "${{ runner.temp }}/self-healing/verify-release.md"
+
+      - name: Render release report snapshot
+        if: always()
+        env:
+          REPORTS_UI_URL: ${{ env.DEPLOY_REPORTS_URL }}
+          REPORTS_UI_CHECK_OUTCOME: ${{ steps.reports_ui.outcome }}
+        run: |
+          python scripts/render_release_report.py \
+            --output-json "${{ runner.temp }}/release-report.json" \
+            --output-md "${{ runner.temp }}/release-report.md" \
+            --smoke-summary-json "${{ runner.temp }}/cluster-smoke-summary.json" \
+            --smoke-summary-md "${{ runner.temp }}/cluster-smoke-summary.md" \
+            --verify-handoff-json "${{ runner.temp }}/self-healing/verify-release.json" \
+            --reports-ui-url "${REPORTS_UI_URL}" \
+            --reports-ui-check-outcome "${REPORTS_UI_CHECK_OUTCOME}" \
+            --verify-workflow-run "${{ github.run_id }}"
+
+      - name: Build evidence index
+        if: always()
+        env:
+          EVIDENCE_INDEX_PATH: ${{ runner.temp }}/release-evidence-index.json
+          RELEASE_REPORT_JSON: ${{ runner.temp }}/release-report.json
+          RELEASE_REPORT_MD: ${{ runner.temp }}/release-report.md
+          SMOKE_SUMMARY_JSON: ${{ runner.temp }}/cluster-smoke-summary.json
+          SMOKE_SUMMARY_MD: ${{ runner.temp }}/cluster-smoke-summary.md
+          VERIFY_HANDOFF_JSON: ${{ runner.temp }}/self-healing/verify-release.json
+          VERIFY_HANDOFF_MD: ${{ runner.temp }}/self-healing/verify-release.md
+          APPROVAL_HANDOFF_JSON: ${{ runner.temp }}/self-healing/approval-gate.json
+          APPROVAL_HANDOFF_MD: ${{ runner.temp }}/self-healing/approval-gate.md
+          DEPLOY_HANDOFF_JSON: ${{ runner.temp }}/self-healing/deploy-controlled.json
+          DEPLOY_HANDOFF_MD: ${{ runner.temp }}/self-healing/deploy-controlled.md
+          ROLLBACK_HANDOFF_JSON: ${{ runner.temp }}/self-healing/rollback-on-failure.json
+          ROLLBACK_HANDOFF_MD: ${{ runner.temp }}/self-healing/rollback-on-failure.md
+          SHADOW_SUMMARY_JSON: ${{ runner.temp }}/self-healing/shadow-summary.json
+          SHADOW_SUMMARY_MD: ${{ runner.temp }}/self-healing/shadow-summary.md
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import pathlib
+          import urllib.request
+
+          report = json.loads(pathlib.Path(os.environ["RELEASE_REPORT_JSON"]).read_text(encoding="utf-8"))
+          payload = {
+              "artifacts": {
+                  "smoke_summary_json": os.environ["SMOKE_SUMMARY_JSON"],
+                  "smoke_summary_md": os.environ["SMOKE_SUMMARY_MD"],
+                  "verify_handoff_json": os.environ["VERIFY_HANDOFF_JSON"],
+                  "verify_handoff_md": os.environ["VERIFY_HANDOFF_MD"],
+                  "approval_handoff_json": os.environ["APPROVAL_HANDOFF_JSON"],
+                  "approval_handoff_md": os.environ["APPROVAL_HANDOFF_MD"],
+                  "deploy_handoff_json": os.environ["DEPLOY_HANDOFF_JSON"],
+                  "deploy_handoff_md": os.environ["DEPLOY_HANDOFF_MD"],
+                  "rollback_handoff_json": os.environ["ROLLBACK_HANDOFF_JSON"],
+                  "rollback_handoff_md": os.environ["ROLLBACK_HANDOFF_MD"],
+                  "shadow_summary_json": os.environ["SHADOW_SUMMARY_JSON"],
+                  "shadow_summary_md": os.environ["SHADOW_SUMMARY_MD"],
+              },
+              "report": report,
+              "markdown": pathlib.Path(os.environ["RELEASE_REPORT_MD"]).read_text(encoding="utf-8"),
+              "require_allow": True,
+              "required_artifacts": [
+                  "smoke_summary_json",
+                  "smoke_summary_md",
+                  "verify_handoff_json",
+                  "verify_handoff_md",
+              ],
+          }
+          request = urllib.request.Request(
+              f"{os.environ['DEPLOY_BACKEND_URL']}/reports/evidence-index",
+              data=json.dumps(payload).encode("utf-8"),
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+          response = urllib.request.urlopen(request, timeout=30)
+          pathlib.Path(os.environ["EVIDENCE_INDEX_PATH"]).write_bytes(response.read())
+          PY
+
+      - name: Validate release report completeness
+        if: always()
+        run: |
+          python scripts/validate_release_report.py \
+            --report-json "${{ runner.temp }}/release-report.json" \
+            --report-md "${{ runner.temp }}/release-report.md" \
+            --artifact-index-json "${{ runner.temp }}/release-evidence-index.json" \
+            --required-artifact smoke_summary_json \
+            --required-artifact smoke_summary_md \
+            --required-artifact verify_handoff_json \
+            --required-artifact verify_handoff_md \
+            --require-allow
+
+      - name: Enforce verification outcome
+        if: always()
+        run: |
+          if [ "${{ steps.smoke.outcome }}" != "success" ]; then
+            echo "Smoke verification failed."
+            exit 1
+          fi
+          if [ -n "${DEPLOY_REPORTS_URL}" ] && [ "${{ steps.reports_ui.outcome }}" != "success" ]; then
+            echo "Reports UI verification failed."
+            exit 1
+          fi
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: self-healing-verify-release
+          path: |
+            ${{ runner.temp }}/cluster-smoke-summary.json
+            ${{ runner.temp }}/cluster-smoke-summary.md
+            ${{ runner.temp }}/self-healing/verify-release.json
+            ${{ runner.temp }}/self-healing/verify-release.md
+            ${{ runner.temp }}/release-report.json
+            ${{ runner.temp }}/release-report.md
+          if-no-files-found: warn

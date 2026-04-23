@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["time_series"],
+  "properties": {
+    "time_series": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {"type": "number"},
+          {"type": "integer"}
+        ]
+      }
+    }
+  },
+  "additionalProperties": true
+}

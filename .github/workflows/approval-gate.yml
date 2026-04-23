@@ -1,0 +1,52 @@
+name: Self-Healing Approval Gate
+
+on:
+  workflow_run:
+    workflows:
+      - Self-Healing Validate Fix
+    types:
+      - completed
+  workflow_dispatch:
+    inputs:
+      issue_type:
+        description: "Issue classification"
+        required: false
+        default: "unknown"
+
+jobs:
+  approve:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    environment:
+      name: production
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Record approval gate evidence
+        run: |
+          mkdir -p "${{ runner.temp }}/self-healing"
+          python scripts/self_healing_handoff.py \
+            --stage approval_gate \
+            --issue-type "${{ inputs.issue_type || 'unknown' }}" \
+            --issue-source "human_approval" \
+            --summary "Manual approval gate passed for production-impacting change." \
+            --validation-status passed \
+            --approval-status approved \
+            --apply-status blocked \
+            --verification-status pending \
+            --rollback-status not_requested \
+            --note "Environment protection rules enforced approval." \
+            --out-json "${{ runner.temp }}/self-healing/approval-gate.json" \
+            --out-md "${{ runner.temp }}/self-healing/approval-gate.md"
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: self-healing-approval-gate
+          path: |
+            ${{ runner.temp }}/self-healing/approval-gate.json
+            ${{ runner.temp }}/self-healing/approval-gate.md
+          if-no-files-found: warn

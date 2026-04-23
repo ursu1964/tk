@@ -9,6 +9,8 @@ This directory holds the working architecture for the incident analytics platfor
 - data model evolution
 - local development workflow
 - analytics and forecasting extension points
+- audit and production hardening status
+- shadow-first AI facade for RL, swarm, orchestration, simulation, and gating
 
 ## Initial Decisions
 
@@ -16,6 +18,7 @@ This directory holds the working architecture for the incident analytics platfor
 - Keep analytics logic out of the middleware.
 - Put all domain behavior in the backend.
 - Treat PostgreSQL as the system of record.
+- Keep autonomous behavior behind policy validation, shadow mode, and rollback checks.
 
 ## Suggested Files
 
@@ -24,3 +27,4 @@ This directory holds the working architecture for the incident analytics platfor
 - `docs/architecture/api-contracts.md`
 - `docs/architecture/local-dev.md`
 - `docs/architecture/adr/0001-repo-structure.md`
+- `docs/architecture/plan-and-audit.md`

@@ -11,6 +11,8 @@ dependencies = [
   "alembic",
   "pydantic-settings",
   "python-dotenv",
+  "paramiko",
+  "PyJWT",
 ]
 
 [build-system]

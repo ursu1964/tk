@@ -1,0 +1,166 @@
+services:
+  db:
+    image: postgres:15
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-sre}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      POSTGRES_DB: ${POSTGRES_DB:-sre}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sre} -d ${POSTGRES_DB:-sre}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  backend:
+    build:
+      context: ./platform_api
+    restart: unless-stopped
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      POSTGRES_USER: ${POSTGRES_USER:-sre}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-sre}
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-mock}
+      EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS:-noreply@example.local}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_USE_TLS: ${SMTP_USE_TLS:-false}
+      OUTBOUND_WORKER_ENABLED: ${OUTBOUND_WORKER_ENABLED:-true}
+      OUTBOUND_POLL_INTERVAL_SECONDS: ${OUTBOUND_POLL_INTERVAL_SECONDS:-15}
+      OUTBOUND_MAX_BATCH_SIZE: ${OUTBOUND_MAX_BATCH_SIZE:-10}
+      OUTBOUND_WORKER_ENVIRONMENT: ${OUTBOUND_WORKER_ENVIRONMENT:-local}
+      OUTBOUND_WORKER_PARTITION: ${OUTBOUND_WORKER_PARTITION:-all}
+      OUTBOUND_WORKER_PARTITIONS: ${OUTBOUND_WORKER_PARTITIONS:-1}
+      PROMETHEUS_URL: ${PROMETHEUS_URL:-http://prometheus:9090}
+      GRAFANA_URL: ${GRAFANA_URL:-http://grafana:3000}
+      ALERTMANAGER_URL: ${ALERTMANAGER_URL:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live').read()",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+
+  analytics-worker:
+    build:
+      context: ./platform_api
+    restart: unless-stopped
+    command: ["uv", "run", "python", "-m", "app.runtime.analytics_worker"]
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      POSTGRES_USER: ${POSTGRES_USER:-sre}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-sre}
+      OUTBOUND_WORKER_ENABLED: ${OUTBOUND_WORKER_ENABLED:-true}
+      OUTBOUND_POLL_INTERVAL_SECONDS: ${OUTBOUND_POLL_INTERVAL_SECONDS:-15}
+      OUTBOUND_MAX_BATCH_SIZE: ${OUTBOUND_MAX_BATCH_SIZE:-10}
+      OUTBOUND_WORKER_ENVIRONMENT: ${OUTBOUND_WORKER_ENVIRONMENT:-local}
+      OUTBOUND_WORKER_PARTITION: ${OUTBOUND_WORKER_PARTITION:-all}
+      OUTBOUND_WORKER_PARTITIONS: ${OUTBOUND_WORKER_PARTITIONS:-1}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  marl-worker:
+    build:
+      context: ./platform_api
+    restart: unless-stopped
+    command: ["uv", "run", "python", "-m", "app.runtime.marl_worker"]
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      POSTGRES_USER: ${POSTGRES_USER:-sre}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-sre}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  outbound-worker:
+    build:
+      context: ./platform_api
+    restart: unless-stopped
+    command: ["uv", "run", "python", "-c", "from app.jobs.outbound_worker import run_worker_loop; run_worker_loop()"]
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      POSTGRES_USER: ${POSTGRES_USER:-sre}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-sre}
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-mock}
+      EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS:-noreply@example.local}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_USE_TLS: ${SMTP_USE_TLS:-false}
+      OUTBOUND_WORKER_ENABLED: ${OUTBOUND_WORKER_ENABLED:-true}
+      OUTBOUND_POLL_INTERVAL_SECONDS: ${OUTBOUND_POLL_INTERVAL_SECONDS:-15}
+      OUTBOUND_MAX_BATCH_SIZE: ${OUTBOUND_MAX_BATCH_SIZE:-10}
+      OUTBOUND_WORKER_ENVIRONMENT: ${OUTBOUND_WORKER_ENVIRONMENT:-local}
+      OUTBOUND_WORKER_PARTITION: ${OUTBOUND_WORKER_PARTITION:-all}
+      OUTBOUND_WORKER_PARTITIONS: ${OUTBOUND_WORKER_PARTITIONS:-1}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-8081}:80"
+
+  prometheus:
+    image: prom/prometheus
+    restart: unless-stopped
+    profiles: ["observability"]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+    volumes:
+      - ./infra/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  grafana:
+    image: grafana/grafana
+    restart: unless-stopped
+    profiles: ["observability"]
+    ports:
+      - "3001:3000"
+    depends_on:
+      - prometheus
+
+volumes:
+  db_data:

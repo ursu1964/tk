@@ -1,0 +1,71 @@
+name: Self-Healing Controlled Deploy
+
+on:
+  workflow_run:
+    workflows:
+      - Self-Healing Approval Gate
+    types:
+      - completed
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    env:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+      DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+      DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check deployment configuration
+        run: |
+          if [ -z "${DEPLOY_HOST}" ] || [ -z "${DEPLOY_USER}" ] || [ -z "${DEPLOY_KEY}" ] || [ -z "${DEPLOY_PATH}" ]; then
+            echo "Missing deployment configuration secrets."
+            exit 1
+          fi
+
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ env.DEPLOY_HOST }}
+          username: ${{ env.DEPLOY_USER }}
+          key: ${{ env.DEPLOY_KEY }}
+          port: ${{ env.DEPLOY_PORT || 22 }}
+          script: |
+            set -e
+            cd "${{ env.DEPLOY_PATH }}"
+            git pull --ff-only
+            ./scripts/deploy.sh .env.prod
+
+      - name: Record deployment evidence
+        run: |
+          mkdir -p "${{ runner.temp }}/self-healing"
+          python scripts/self_healing_handoff.py \
+            --stage deploy_controlled \
+            --issue-type "controlled_release" \
+            --issue-source "production" \
+            --summary "Controlled deployment executed after approval gate." \
+            --validation-status passed \
+            --approval-status approved \
+            --apply-status applied \
+            --verification-status pending \
+            --rollback-status not_requested \
+            --note "Deployment executed through the production control boundary." \
+            --out-json "${{ runner.temp }}/self-healing/deploy-controlled.json" \
+            --out-md "${{ runner.temp }}/self-healing/deploy-controlled.md"
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: self-healing-deploy-controlled
+          path: |
+            ${{ runner.temp }}/self-healing/deploy-controlled.json
+            ${{ runner.temp }}/self-healing/deploy-controlled.md
+          if-no-files-found: warn

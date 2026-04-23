@@ -1,0 +1,8 @@
+{
+  "scenario": "cascading_failure",
+  "initial_state": {
+    "entropy": 2.5,
+    "incident_count": 8
+  },
+  "failure": "cascading_failure"
+}

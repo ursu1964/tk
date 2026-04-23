@@ -1,0 +1,4 @@
+hostname,ip_address,environment,created_at,application_names
+server-01,10.0.0.11,prod,2026-04-20T08:00:00,payment-api|orders-api
+server-02,10.0.0.12,prod,2026-04-20T08:05:00,orders-api
+server-03,10.0.0.13,stage,2026-04-20T08:10:00,payment-api

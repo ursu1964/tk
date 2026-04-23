@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["advisory", "entropy", "incident_count", "stability_state"],
+  "properties": {
+    "advisory": {
+      "type": "object",
+      "required": ["action", "priority", "rationale"],
+      "properties": {
+        "action": {"type": "string"},
+        "priority": {"type": "string"},
+        "rationale": {"type": "string"}
+      },
+      "additionalProperties": true
+    },
+    "entropy": {"type": "number"},
+    "incident_count": {"type": "integer"},
+    "stability_state": {"type": "string"}
+  },
+  "additionalProperties": true
+}

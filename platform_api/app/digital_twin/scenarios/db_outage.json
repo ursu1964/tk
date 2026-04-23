@@ -1,0 +1,8 @@
+{
+  "scenario": "db_outage",
+  "initial_state": {
+    "entropy": 2.0,
+    "incident_count": 5
+  },
+  "failure": "db_outage"
+}

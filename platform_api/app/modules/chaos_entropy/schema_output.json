@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["entropy", "classification"],
+  "properties": {
+    "entropy": {"type": "number"},
+    "classification": {"type": "string"},
+    "samples": {"type": "integer"},
+    "window": {"type": "integer"}
+    ,
+    "incident_count": {"type": "integer"},
+    "event_count": {"type": "integer"}
+  },
+  "additionalProperties": true
+}

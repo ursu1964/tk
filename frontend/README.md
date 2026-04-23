@@ -1,13 +1,14 @@
 # Frontend
 
-React application for operators and analysts.
+React trust-layer and operator control interface.
 
 ## Responsibilities
 
-- render dashboards, detail pages, and workflows
-- manage client-side state and URL state
-- call the middleware API
-- validate obvious UI input constraints
+- render the command center, incident analysis, advisory, stability, and audit/replay screens
+- express situation, impact, recommendation, confidence, and consequence
+- manage client-side and URL state
+- consume backend projections and event streams
+- enforce simple UI legality through page/machine state
 
 ## Not Allowed
 
@@ -15,8 +16,9 @@ React application for operators and analysts.
 - correlation logic
 - forecasting logic
 - direct database access
+- direct infra mutation
 
-## Suggested Structure
+## Current Control-Layer Structure
 
 ```text
 frontend/
@@ -24,14 +26,22 @@ frontend/
     app/
     api/
     components/
+    control/
     features/
-    pages/
-    state/
     hooks/
-    utils/
+    machines/
+    pages/
     styles/
 ```
 
+## Operator Pages
+
+- Command Center
+- Incident Analysis
+- Advisory Panel
+- System Stability
+- Audit & Replay
+
 ## Next Step
 
-Add the app shell first, then wire the API client and routing.
+Keep new UI work aligned to the control primitives in `src/components/control/` and the machine contracts in `src/machines/`.

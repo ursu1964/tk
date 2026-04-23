@@ -1,0 +1,68 @@
+name: Self-Healing Propose Fix
+
+on:
+  workflow_run:
+    workflows:
+      - Self-Healing Detect and Diagnose
+    types:
+      - completed
+  workflow_dispatch:
+    inputs:
+      issue_type:
+        description: "Issue classification"
+        required: false
+        default: "unknown"
+      summary:
+        description: "Short issue summary"
+        required: false
+        default: ""
+      target_layer:
+        description: "Affected layer"
+        required: false
+        default: "backend"
+
+jobs:
+  propose:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Build fix proposal
+        env:
+          ISSUE_TYPE: ${{ inputs.issue_type || 'unknown' }}
+          SUMMARY: ${{ inputs.summary || 'Minimal fix proposal generated from the latest diagnosis.' }}
+          TARGET_LAYER: ${{ inputs.target_layer || 'backend' }}
+        run: |
+          mkdir -p "${{ runner.temp }}/self-healing"
+          python scripts/self_healing_handoff.py \
+            --stage propose_fix \
+            --issue-type "${ISSUE_TYPE}" \
+            --issue-source "${TARGET_LAYER}" \
+            --summary "${SUMMARY}" \
+            --validation-status pending \
+            --approval-status pending \
+            --apply-status blocked \
+            --verification-status pending \
+            --rollback-status not_requested \
+            --note "Prefer one bounded fix per issue." \
+            --note "Avoid broad refactors without explicit approval." \
+            --out-json "${{ runner.temp }}/self-healing/propose-fix.json" \
+            --out-md "${{ runner.temp }}/self-healing/propose-fix.md"
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: self-healing-propose-fix
+          path: |
+            ${{ runner.temp }}/self-healing/propose-fix.json
+            ${{ runner.temp }}/self-healing/propose-fix.md
+          if-no-files-found: warn

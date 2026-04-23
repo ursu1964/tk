@@ -1,0 +1,13 @@
+{
+  "name": "chaos_lyapunov",
+  "version": "1.0.0",
+  "type": "analysis",
+  "description": "Lyapunov-style chaos indicator for time series",
+  "entrypoint": "module:ChaosLyapunovModule",
+  "input_schema": "schema_input.json",
+  "output_schema": "schema_output.json",
+  "deterministic": true,
+  "side_effects": false,
+  "author": "system",
+  "created_at": "2026-01-01"
+}

@@ -1,0 +1,517 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ns-platform-core
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ns-runtime
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ns-agents
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ns-simulation
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ns-data-layer
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ns-observability
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: postgres-credentials
+  namespace: ns-data-layer
+type: Opaque
+stringData:
+  POSTGRES_USER: sre
+  POSTGRES_PASSWORD: change-me
+  POSTGRES_DB: sre
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: ns-data-layer
+spec:
+  type: ClusterIP
+  selector:
+    app: postgres
+  ports:
+    - port: 5432
+      targetPort: 5432
+      name: postgres
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: ns-data-layer
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:15
+          ports:
+            - containerPort: 5432
+              name: postgres
+          envFrom:
+            - secretRef:
+                name: postgres-credentials
+          volumeMounts:
+            - name: postgres-data
+              mountPath: /var/lib/postgresql/data
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 5
+  volumeClaimTemplates:
+    - metadata:
+        name: postgres-data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 10Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: platform-api
+  namespace: ns-platform-core
+spec:
+  type: ClusterIP
+  selector:
+    app: platform-api
+  ports:
+    - port: 8000
+      targetPort: 8000
+      name: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: platform-api
+  namespace: ns-platform-core
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: platform-api
+  template:
+    metadata:
+      labels:
+        app: platform-api
+    spec:
+      containers:
+        - name: api
+          image: ticket-ai-platform-backend:latest
+          imagePullPolicy: IfNotPresent
+          command: ["uvicorn"]
+          args: ["app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - containerPort: 8000
+              name: http
+          env:
+            - name: APP_ENV
+              value: prod
+            - name: DEFAULT_TENANT_ID
+              value: default
+            - name: POSTGRES_HOST
+              value: postgres.ns-data-layer.svc.cluster.local
+            - name: POSTGRES_PORT
+              value: "5432"
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-credentials
+                  key: POSTGRES_DB
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-credentials
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-credentials
+                  key: POSTGRES_PASSWORD
+            - name: PROMETHEUS_URL
+              value: http://prometheus.ns-observability.svc.cluster.local:9090
+            - name: GRAFANA_URL
+              value: http://grafana.ns-observability.svc.cluster.local:3000
+            - name: ALERTMANAGER_URL
+              value: ""
+            - name: KUBERNETES_ENABLED
+              value: "true"
+            - name: KUBERNETES_NAMESPACE
+              value: ns-runtime
+            - name: KUBERNETES_DEFAULT_DEPLOYMENT
+              value: platform-api
+            - name: AUTH_ENABLED
+              value: "true"
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: 8000
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: 8000
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 5
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: runtime-worker
+  namespace: ns-runtime
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: runtime-worker
+  template:
+    metadata:
+      labels:
+        app: runtime-worker
+    spec:
+      containers:
+        - name: runtime-worker
+          image: ticket-ai-platform-backend:latest
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "app.runtime.workers.runtime_worker"]
+          env:
+            - name: APP_ENV
+              value: prod
+            - name: POSTGRES_HOST
+              value: postgres.ns-data-layer.svc.cluster.local
+            - name: POSTGRES_PORT
+              value: "5432"
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-credentials
+                  key: POSTGRES_DB
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-credentials
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-credentials
+                  key: POSTGRES_PASSWORD
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: predictive-worker
+  namespace: ns-runtime
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: predictive-worker
+  template:
+    metadata:
+      labels:
+        app: predictive-worker
+    spec:
+      containers:
+        - name: predictive-worker
+          image: ticket-ai-platform-backend:latest
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "app.runtime.predictive_worker"]
+          env:
+            - name: APP_ENV
+              value: prod
+            - name: POSTGRES_HOST
+              value: postgres.ns-data-layer.svc.cluster.local
+            - name: POSTGRES_PORT
+              value: "5432"
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-credentials
+                  key: POSTGRES_DB
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-credentials
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-credentials
+                  key: POSTGRES_PASSWORD
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: analytics-worker
+  namespace: ns-runtime
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: analytics-worker
+  template:
+    metadata:
+      labels:
+        app: analytics-worker
+    spec:
+      containers:
+        - name: analytics-worker
+          image: ticket-ai-platform-backend:latest
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "app.runtime.analytics_worker"]
+          env:
+            - name: APP_ENV
+              value: prod
+            - name: POSTGRES_HOST
+              value: postgres.ns-data-layer.svc.cluster.local
+            - name: POSTGRES_PORT
+              value: "5432"
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-credentials
+                  key: POSTGRES_DB
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-credentials
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-credentials
+                  key: POSTGRES_PASSWORD
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: marl-worker
+  namespace: ns-runtime
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: marl-worker
+  template:
+    metadata:
+      labels:
+        app: marl-worker
+    spec:
+      containers:
+        - name: marl-worker
+          image: ticket-ai-platform-backend:latest
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "app.runtime.marl_worker"]
+          env:
+            - name: APP_ENV
+              value: prod
+            - name: POSTGRES_HOST
+              value: postgres.ns-data-layer.svc.cluster.local
+            - name: POSTGRES_PORT
+              value: "5432"
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-credentials
+                  key: POSTGRES_DB
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-credentials
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-credentials
+                  key: POSTGRES_PASSWORD
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent-heartbeat
+  namespace: ns-agents
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: agent-heartbeat
+  template:
+    metadata:
+      labels:
+        app: agent-heartbeat
+    spec:
+      serviceAccountName: sre-agent
+      containers:
+        - name: agent-heartbeat
+          image: ticket-ai-platform-backend:latest
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "app.runtime.agent_heartbeat_scheduler"]
+          env:
+            - name: APP_ENV
+              value: prod
+            - name: POSTGRES_HOST
+              value: postgres.ns-data-layer.svc.cluster.local
+            - name: POSTGRES_PORT
+              value: "5432"
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-credentials
+                  key: POSTGRES_DB
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-credentials
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-credentials
+                  key: POSTGRES_PASSWORD
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-config
+  namespace: ns-observability
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 15s
+      evaluation_interval: 15s
+
+    scrape_configs:
+      - job_name: platform-api
+        static_configs:
+          - targets: ["platform-api.ns-platform-core.svc.cluster.local:8000"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus
+  namespace: ns-observability
+spec:
+  type: ClusterIP
+  selector:
+    app: prometheus
+  ports:
+    - port: 9090
+      targetPort: 9090
+      name: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prometheus
+  namespace: ns-observability
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: prometheus
+  template:
+    metadata:
+      labels:
+        app: prometheus
+    spec:
+      containers:
+        - name: prometheus
+          image: prom/prometheus:v2.54.1
+          args: ["--config.file=/etc/prometheus/prometheus.yml"]
+          ports:
+            - containerPort: 9090
+              name: http
+          volumeMounts:
+            - name: config
+              mountPath: /etc/prometheus/prometheus.yml
+              subPath: prometheus.yml
+      volumes:
+        - name: config
+          configMap:
+            name: prometheus-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana
+  namespace: ns-observability
+spec:
+  type: ClusterIP
+  selector:
+    app: grafana
+  ports:
+    - port: 3000
+      targetPort: 3000
+      name: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grafana
+  namespace: ns-observability
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: grafana
+  template:
+    metadata:
+      labels:
+        app: grafana
+    spec:
+      containers:
+        - name: grafana
+          image: grafana/grafana:11.1.0
+          ports:
+            - containerPort: 3000
+              name: http
