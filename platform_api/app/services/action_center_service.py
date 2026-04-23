@@ -6,6 +6,7 @@ import uuid
 
 from app.agents.coordinator import Coordinator
 from app.core.logging import get_logger
+from app.ai.memory.retriever import build_memory_query_text, build_query_embedding_from_text, retrieve_similar_memories
 from app.models.audit_log import AuditLog
 from app.repositories.audit_log_repository import AuditLogRepository
 from app.services.autonomy_service import AutonomyService
@@ -36,6 +37,38 @@ class ActionCenterService:
             trace_context["correlation_id"] = str(correlation_id)
         return trace_context
 
+    def _retrieve_similar_memories(self, payload: dict, trace_context: dict) -> tuple[str, list[dict]]:
+        memory_query = build_memory_query_text(
+            payload.get("text"),
+            payload.get("summary"),
+            " ".join(str(signal) for signal in (payload.get("signals") or []) if signal),
+            trace_context.get("ticketing_context", {}).get("summary") if isinstance(trace_context.get("ticketing_context"), dict) else None,
+            trace_context.get("ticketing_context", {}).get("business_effect") if isinstance(trace_context.get("ticketing_context"), dict) else None,
+            trace_context.get("cmdb_context", {}).get("business_effect") if isinstance(trace_context.get("cmdb_context"), dict) else None,
+            trace_context.get("observability_context", {}).get("summary") if isinstance(trace_context.get("observability_context"), dict) else None,
+            payload.get("incident_id"),
+        )
+        incident_id = str(payload.get("incident_id") or "")
+        if not memory_query and not incident_id:
+            return "", []
+        memories = retrieve_similar_memories(
+            db=self.db,
+            query_text=memory_query,
+            query_embedding=build_query_embedding_from_text(
+                payload.get("text"),
+                payload.get("summary"),
+                payload.get("signals"),
+                trace_context.get("ticketing_context", {}).get("summary") if isinstance(trace_context.get("ticketing_context"), dict) else None,
+                trace_context.get("ticketing_context", {}).get("business_effect") if isinstance(trace_context.get("ticketing_context"), dict) else None,
+                trace_context.get("cmdb_context", {}).get("business_effect") if isinstance(trace_context.get("cmdb_context"), dict) else None,
+                trace_context.get("observability_context", {}).get("summary") if isinstance(trace_context.get("observability_context"), dict) else None,
+                payload.get("incident_id"),
+            ),
+            incident_id=incident_id or None,
+            limit=5,
+        )
+        return memory_query, memories
+
     def _audit(
         self,
         *,
@@ -58,6 +91,11 @@ class ActionCenterService:
     def run_analysis(self, payload: dict) -> dict:
         analysis_id = str(payload.get("analysis_id") or uuid.uuid4())
         trace_context = self._trace_context(payload)
+        memory_query, retrieved_memories = self._retrieve_similar_memories(payload, trace_context)
+        trace_context["memory_query"] = memory_query
+        if retrieved_memories:
+            trace_context["retrieved_memories"] = retrieved_memories
+        payload = {**payload, "retrieved_memories": retrieved_memories, "memory_query": memory_query}
         self._audit(
             action="analysis_run",
             entity_type="action_center",
@@ -68,6 +106,7 @@ class ActionCenterService:
                 "incident_id": payload.get("incident_id"),
                 "scenario_id": payload.get("scenario_id"),
                 "workspace_id": payload.get("workspace_id"),
+                "retrieved_memory_count": len(retrieved_memories),
                 "trace_context": trace_context,
             },
         )
@@ -92,6 +131,7 @@ class ActionCenterService:
                 "analysis_id": analysis_id,
                 "selected_action": selected_action,
                 "decision_count": len(dashboard.get("decisions", [])),
+                "retrieved_memory_count": len(retrieved_memories),
                 "trace": trace,
                 "trace_context": trace_context,
             },

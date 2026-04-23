@@ -1,3 +1,6 @@
+import type { CmdbContext } from "./cmdb";
+import type { TicketingContext } from "./ticketing";
+
 export type IncidentRead = {
   sys_id: string;
   number: string;
@@ -94,6 +97,8 @@ export type IncidentDetailRead = IncidentRead & {
   sla?: IncidentSla | null;
   breach_risk?: IncidentBreachRisk | null;
   correlation_confidence: IncidentCorrelationConfidence[];
+  cmdb_context?: CmdbContext | null;
+  ticketing_context?: TicketingContext | null;
   related_servers: IncidentRelatedServer[];
   related_applications: IncidentRelatedApplication[];
   related_events: IncidentRelatedEvent[];

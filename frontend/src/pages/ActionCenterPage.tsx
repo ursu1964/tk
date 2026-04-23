@@ -9,11 +9,17 @@ import {
   getAgentDashboard,
   getAutonomyDashboard,
   getAutonomyHistory,
+  getReportPreview,
   rejectAutonomyAction,
   requestAgentRollback,
   runAlertFlow,
   runAnalysis,
 } from "../api/reports";
+import { getIncident } from "../api/incidents";
+import LearningFeedbackCard from "../components/reports/LearningFeedbackCard";
+import ChapterCoachCard from "../components/shared/ChapterCoachCard";
+import MemoryEvidenceCard from "../components/shared/MemoryEvidenceCard";
+import LearningLoopRibbon from "../components/shared/LearningLoopRibbon";
 import type {
   ActionCenterAnalysis,
   AgentExecutionResult,
@@ -22,6 +28,8 @@ import type {
   AutonomyDashboard,
   AutonomyHistory,
 } from "../types/report";
+import type { ReportLearningSummary } from "../types/report";
+import type { IncidentDetailRead } from "../types/incident";
 import { isAutonomyRuntimeEvent, useRuntimeEvents } from "../hooks/useRuntimeEvents";
 
 export default function ActionCenterPage() {
@@ -31,9 +39,11 @@ export default function ActionCenterPage() {
   const [autonomyDashboard, setAutonomyDashboard] = useState<AutonomyDashboard | null>(null);
   const [autonomyHistory, setAutonomyHistory] = useState<AutonomyHistory | null>(null);
   const [agentDashboard, setAgentDashboard] = useState<AgentDashboard | null>(null);
+  const [incidentDetail, setIncidentDetail] = useState<IncidentDetailRead | null>(null);
   const [analysis, setAnalysis] = useState<ActionCenterAnalysis | null>(null);
   const [execution, setExecution] = useState<AgentExecutionResult | null>(null);
   const [rollback, setRollback] = useState<AgentRollbackResult | null>(null);
+  const [learningSummary, setLearningSummary] = useState<ReportLearningSummary | null>(null);
   const [selectedAction, setSelectedAction] = useState<string | null>(queryAction);
   const [selectedIncidentId, setSelectedIncidentId] = useState<string | null>(queryIncidentId);
   const [analysisText, setAnalysisText] = useState("Webhook alert received. Check the incident path and recommend the safest action.");
@@ -62,10 +72,33 @@ export default function ActionCenterPage() {
   }, [queryIncidentId, queryAction]);
 
   useEffect(() => {
+    async function loadIncident() {
+      if (!selectedIncidentId) {
+        setIncidentDetail(null);
+        return;
+      }
+      try {
+        const detail = await getIncident(selectedIncidentId);
+        setIncidentDetail(detail as IncidentDetailRead);
+      } catch {
+        setIncidentDetail(null);
+      }
+    }
+
+    void loadIncident();
+  }, [selectedIncidentId]);
+
+  useEffect(() => {
     async function load() {
       try {
         setLoading(true);
         await refreshAll();
+        try {
+          const reportPreview = await getReportPreview("7d");
+          setLearningSummary(reportPreview.learning_summary);
+        } catch {
+          setLearningSummary(null);
+        }
         setError(null);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load action center");
@@ -98,6 +131,10 @@ export default function ActionCenterPage() {
     return () => window.clearTimeout(timer);
   }, [liveAlert]);
 
+  const learningLoopNote = learningSummary
+    ? `Today Action Center learned to favor moves that have worked before and avoid the ones that did not.`
+    : null;
+
   const analysisRequest = useMemo(() => {
     const context = autonomyDashboard?.context;
     return {
@@ -110,11 +147,44 @@ export default function ActionCenterPage() {
       pressure: context?.pressure ?? null,
       chaos_score: context?.chaos_score ?? null,
       instability: context?.instability ?? null,
+      cmdb_context: incidentDetail?.cmdb_context ?? context?.cmdb_context ?? null,
       signals: context?.signals ?? [],
       summary: context?.summary ?? null,
       text: analysisText,
+      trace_context: {
+        ticketing_context: incidentDetail?.ticketing_context ?? null,
+        cmdb_context: incidentDetail?.cmdb_context ?? context?.cmdb_context ?? null,
+        observability_context: context?.observability_context ?? null,
+      },
     };
-  }, [analysis?.analysis_id, analysisText, autonomyDashboard?.context, selectedIncidentId]);
+  }, [analysis?.analysis_id, analysisText, autonomyDashboard?.context, incidentDetail, selectedIncidentId]);
+  const businessImpact = useMemo(() => {
+    const selected = autonomyDashboard?.decisions.find((item) => item.action === selectedAction) ?? autonomyDashboard?.decisions[0];
+    const risk = selected?.risk ?? "low";
+    const score = Number(selected?.score ?? 0);
+    const cmdbContext = incidentDetail?.cmdb_context ?? null;
+    return {
+      businessValue:
+        risk === "high"
+          ? "Approving the right action can protect customer experience and stop the incident from creating more support load."
+          : risk === "medium"
+            ? "The main upside is reducing the amount of manual work needed to keep the situation stable."
+            : "This action is mostly about preventing future noise and keeping the response focused.",
+      safeAlternatives:
+        risk === "high"
+          ? "Simulate first, then approve only if the evidence still supports it."
+          : "You can still simulate first if you want a lower-risk review path.",
+      whyThisMatters:
+        score >= 0.7
+          ? "The action looks strong enough to matter, so it is worth checking whether it truly lowers blast radius."
+          : "The action may help, but the value comes from confirming it lowers impact without introducing extra risk.",
+      humanApprovalRequired: risk !== "low" || Boolean(autonomyDashboard?.pending_approvals.length),
+      cmdbSource: String(cmdbContext?.source ?? "local"),
+      ownerTeam: String(cmdbContext?.owner_team ?? "unassigned"),
+      criticality: String(cmdbContext?.criticality ?? "n/a"),
+      blastRadius: String(cmdbContext?.blast_radius ?? "n/a"),
+    };
+  }, [autonomyDashboard?.decisions, autonomyDashboard?.pending_approvals.length, incidentDetail, selectedAction]);
 
   async function handleRunAnalysis() {
     try {
@@ -280,9 +350,45 @@ export default function ActionCenterPage() {
         { label: "Agents active", value: agentDashboard.active_agent_count },
       ]}
     >
+      <LearningLoopRibbon note={learningLoopNote} />
+
       <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)] p-3 text-sm text-[var(--text-muted)]">
         Start with the analysis prompt, then select or approve the safest action before you execute anything.
       </div>
+      <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-3 text-sm text-slate-700">
+        <div className="font-semibold text-slate-900">Agent lifecycle in this page</div>
+        <pre className="mt-2 whitespace-pre-wrap font-mono text-xs leading-6 text-slate-600">{`signal / tick
+  -> ObservabilityAgent
+  -> DiagnosisAgent
+  -> ForecastAgent
+  -> DecisionAgent
+  -> ExecutionAgent
+  -> outcome / memory / audit trail`}</pre>
+        <div className="mt-2 text-xs text-slate-600">
+          Action Center sits at the decision and execution step. It is where the system turns analysis into a chosen action, then records the
+          result for audit and learning.
+        </div>
+      </div>
+      <ControlSection title="CMDB context used by Action Center" subtitle="This is the ownership layer the approval step should respect.">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <div className="rounded-2xl border bg-white p-4">
+            <div className="text-sm text-slate-500">Source</div>
+            <div className="mt-1 text-lg font-semibold">{businessImpact.cmdbSource}</div>
+          </div>
+          <div className="rounded-2xl border bg-white p-4">
+            <div className="text-sm text-slate-500">Owner team</div>
+            <div className="mt-1 text-lg font-semibold">{businessImpact.ownerTeam}</div>
+          </div>
+          <div className="rounded-2xl border bg-white p-4">
+            <div className="text-sm text-slate-500">Criticality</div>
+            <div className="mt-1 text-lg font-semibold">{businessImpact.criticality}</div>
+          </div>
+          <div className="rounded-2xl border bg-white p-4">
+            <div className="text-sm text-slate-500">Blast radius</div>
+            <div className="mt-1 text-lg font-semibold">{businessImpact.blastRadius}</div>
+          </div>
+        </div>
+      </ControlSection>
 
       <WorkflowGuide
         title="How to use Action Center"
@@ -311,6 +417,12 @@ export default function ActionCenterPage() {
       </div>
 
       <ControlSection title="Workflow Inputs" subtitle="Seed the analysis with the current trust-layer context.">
+        <ChapterCoachCard
+          title="How to prepare an action review"
+          example="The incident summary points to a restart, so you check whether that step would actually reduce blast radius before approving it for customers."
+          mistake="Approving a risky action before checking the evidence and the rollback path."
+          nextStep="If the action looks safe, approve it; if not, keep it pending and inspect the advisory first."
+        />
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
           <div className="rounded-2xl border bg-white p-4">
             <div className="text-sm font-medium text-slate-700">Analysis Prompt</div>
@@ -378,6 +490,14 @@ export default function ActionCenterPage() {
         </div>
       </ControlSection>
 
+      {analysis ? (
+        <MemoryEvidenceCard
+          memories={analysis.dashboard.context.retrieved_memories}
+          subtitle="Action Center uses similar cases before it recommends an execution path."
+          emptyText="Run analysis to see which previous cases informed the current action recommendation."
+        />
+      ) : null}
+
       <ControlSection title="Advisory Actions List" subtitle="The analysis output that feeds execution.">
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
           {analysis?.dashboard.decisions.length ? (
@@ -400,6 +520,26 @@ export default function ActionCenterPage() {
           )}
         </div>
       </ControlSection>
+
+      <ControlSection title="Business Impact" subtitle="What this action means for customer pain, team effort, and approval discipline.">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div className="rounded-2xl border bg-white p-4">
+            <div className="text-sm text-slate-500">Business value</div>
+            <div className="mt-1 text-base font-semibold">{businessImpact.businessValue}</div>
+          </div>
+          <div className="rounded-2xl border bg-white p-4">
+            <div className="text-sm text-slate-500">Safe alternatives</div>
+            <div className="mt-1 text-base font-semibold">{businessImpact.safeAlternatives}</div>
+          </div>
+          <div className="rounded-2xl border bg-white p-4">
+            <div className="text-sm text-slate-500">Human approval</div>
+            <div className="mt-1 text-base font-semibold">{businessImpact.humanApprovalRequired ? "Required" : "Not required"}</div>
+            <div className="mt-2 text-sm text-slate-600">{businessImpact.whyThisMatters}</div>
+          </div>
+        </div>
+      </ControlSection>
+
+      {learningSummary ? <LearningFeedbackCard data={learningSummary} /> : null}
 
       <ControlSection title="Approval Panel" subtitle="Approve or reject pending actions before execution.">
         <div className="space-y-3">

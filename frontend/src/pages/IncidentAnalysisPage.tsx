@@ -9,11 +9,17 @@ import IncidentCorrelationConfidenceSection from "../components/incidents/Incide
 import IncidentRelatedServersSection from "../components/incidents/IncidentRelatedServersSection";
 import IncidentRelatedApplicationsSection from "../components/incidents/IncidentRelatedApplicationsSection";
 import IncidentRelatedEventsSection from "../components/incidents/IncidentRelatedEventsSection";
+import LearningLoopRibbon from "../components/shared/LearningLoopRibbon";
+import MemoryEvidenceCard from "../components/shared/MemoryEvidenceCard";
+import ChapterCoachCard from "../components/shared/ChapterCoachCard";
 import WorkflowGuide from "../components/shared/WorkflowGuide";
+import { getObservabilityStatus } from "../api/analytics";
 import { getIncident, listIncidents } from "../api/incidents";
-import { runAnalysis } from "../api/reports";
+import { getReportPreview, runAnalysis } from "../api/reports";
+import LearningFeedbackCard from "../components/reports/LearningFeedbackCard";
+import type { ObservabilityStatus } from "../types/analytics";
 import type { IncidentDetailRead, IncidentRead } from "../types/incident";
-import type { ActionCenterAnalysis } from "../types/report";
+import type { ActionCenterAnalysis, ReportLearningSummary } from "../types/report";
 
 export default function IncidentAnalysisPage() {
   const navigate = useNavigate();
@@ -24,6 +30,8 @@ export default function IncidentAnalysisPage() {
   const [detail, setDetail] = useState<IncidentDetailRead | null>(null);
   const [question, setQuestion] = useState("What is the safest next action for this ticket?");
   const [analysis, setAnalysis] = useState<ActionCenterAnalysis | null>(null);
+  const [observability, setObservability] = useState<ObservabilityStatus | null>(null);
+  const [learningSummary, setLearningSummary] = useState<ReportLearningSummary | null>(null);
   const [asking, setAsking] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -34,6 +42,17 @@ export default function IncidentAnalysisPage() {
         setLoading(true);
         const rows = await listIncidents(20, 0);
         setIncidents(rows);
+        try {
+          setObservability(await getObservabilityStatus());
+        } catch {
+          setObservability(null);
+        }
+        try {
+          const reportPreview = await getReportPreview("7d");
+          setLearningSummary(reportPreview.learning_summary);
+        } catch {
+          setLearningSummary(null);
+        }
         const initialId = queryIncidentId ?? rows[0]?.sys_id ?? null;
         let initialDetail: IncidentDetailRead | null = null;
         if (initialId) {
@@ -57,6 +76,10 @@ export default function IncidentAnalysisPage() {
 
     void load();
   }, [queryIncidentId]);
+
+  const learningLoopNote = learningSummary
+    ? `Today this ticket view learned from the evidence in front of it, plus how similar actions and forecasts played out before.`
+    : null;
 
   const selectedIncidentId = selectedIncidentIds[0] ?? detail?.sys_id ?? null;
 
@@ -206,10 +229,20 @@ export default function IncidentAnalysisPage() {
         instability: detail.priority ? Math.max(0, 5 - detail.priority) : null,
         signals: [
           detail.short_description ?? "",
+          detail.ticketing_context?.summary ?? "",
+          detail.ticketing_context?.business_effect ?? "",
+          observability?.observability_context?.summary ?? "",
+          observability?.observability_context?.business_effect ?? "",
+          ...(detail.ticketing_context?.history?.slice(0, 3).flatMap((entry) => (entry.note ? [entry.note] : [])) ?? []),
           ...(detail.related_events.slice(0, 5).map((event) => event.message ?? "").filter(Boolean)),
         ].filter(Boolean),
         summary: detail.short_description ?? detail.description ?? null,
         text: question.trim(),
+        trace_context: {
+          ticketing_context: detail.ticketing_context,
+          cmdb_context: detail.cmdb_context,
+          observability_context: observability?.observability_context,
+        },
       });
       setAnalysis(result);
       setError(null);
@@ -252,6 +285,8 @@ export default function IncidentAnalysisPage() {
         { label: "Related apps", value: detail?.related_applications.length ?? 0 },
       ]}
     >
+      <LearningLoopRibbon note={learningLoopNote} />
+
       <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)] p-3 text-sm text-[var(--text-muted)]">
         Start by selecting a ticket, then read the evidence and ask a question to decide whether to investigate, simulate, or remediate.
       </div>
@@ -338,6 +373,96 @@ export default function IncidentAnalysisPage() {
           the safer move is to investigate more, simulate the fix, or send the ticket straight to Action Center.
         </div>
       </ControlSection>
+
+      <ControlSection title="CMDB context" subtitle="This is the ownership and dependency layer the agents use to understand business impact.">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <div className="rounded-2xl border border-[var(--border)] bg-white p-4">
+            <div className="text-sm font-semibold text-[var(--text)]">Owner team</div>
+            <div className="mt-2 text-xl font-semibold text-[var(--ink)]">{detail?.cmdb_context?.owner_team ?? "N/A"}</div>
+            <div className="mt-2 text-sm text-[var(--text-muted)]">
+              This is the team the system believes should own the dependency path. It is the first place to go when you need a human
+              decision or operational follow-up.
+            </div>
+          </div>
+          <div className="rounded-2xl border border-[var(--border)] bg-white p-4">
+            <div className="text-sm font-semibold text-[var(--text)]">Criticality</div>
+            <div className="mt-2 text-xl font-semibold text-[var(--ink)]">{detail?.cmdb_context?.criticality ?? "N/A"}</div>
+            <div className="mt-2 text-sm text-[var(--text-muted)]">
+              Criticality tells you how important the ticket path is. Higher criticality means the issue is more likely to affect
+              customers or multiple linked services.
+            </div>
+          </div>
+          <div className="rounded-2xl border border-[var(--border)] bg-white p-4">
+            <div className="text-sm font-semibold text-[var(--text)]">Customer-facing</div>
+            <div className="mt-2 text-xl font-semibold text-[var(--ink)]">
+              {detail?.cmdb_context?.customer_facing ? "Yes" : "No"}
+            </div>
+            <div className="mt-2 text-sm text-[var(--text-muted)]">
+              If this is customer-facing, the same incident is more likely to affect external users and create business pressure sooner.
+            </div>
+          </div>
+          <div className="rounded-2xl border border-[var(--border)] bg-white p-4">
+            <div className="text-sm font-semibold text-[var(--text)]">Blast radius</div>
+            <div className="mt-2 text-xl font-semibold text-[var(--ink)]">{detail?.cmdb_context?.blast_radius ?? "N/A"}</div>
+            <div className="mt-2 text-sm text-[var(--text-muted)]">
+              This describes how far the issue is likely to spread if nobody intervenes. Wider blast radius usually means more support
+              work and more operational risk.
+            </div>
+          </div>
+        </div>
+        <div className="mt-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)] p-4 text-sm text-[var(--text-muted)]">
+          {detail?.cmdb_context?.business_effect ??
+            "The CMDB context connects the ticket to ownership and dependencies so the agents can explain the business effect in plain language."}
+        </div>
+      </ControlSection>
+
+      <ControlSection title="Live observability" subtitle="This is the live signal layer the agents use to reason about current pressure and instability.">
+        {observability ? (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+            <div className="rounded-2xl border border-[var(--border)] bg-white p-4">
+              <div className="text-sm font-semibold text-[var(--text)]">Source</div>
+              <div className="mt-2 text-xl font-semibold text-[var(--ink)]">
+                {observability.observability_context?.source_system ?? observability.observability_context?.source ?? "local"}
+              </div>
+              <div className="mt-2 text-sm text-[var(--text-muted)]">
+                {observability.observability_context?.available ? "Live metrics are available." : "Live metrics are unavailable, so local signals are doing the work."}
+              </div>
+            </div>
+            <div className="rounded-2xl border border-[var(--border)] bg-white p-4">
+              <div className="text-sm font-semibold text-[var(--text)]">Latest pressure</div>
+              <div className="mt-2 text-xl font-semibold text-[var(--ink)]">{observability.latest_pressure.toFixed(2)}</div>
+              <div className="mt-2 text-sm text-[var(--text-muted)]">
+                This is the freshest pressure signal feeding the agents.
+              </div>
+            </div>
+            <div className="rounded-2xl border border-[var(--border)] bg-white p-4">
+              <div className="text-sm font-semibold text-[var(--text)]">Live chaos</div>
+              <div className="mt-2 text-xl font-semibold text-[var(--ink)]">{observability.live_chaos?.toFixed(2) ?? observability.chaos.toFixed(2)}</div>
+              <div className="mt-2 text-sm text-[var(--text-muted)]">
+                The agents combine this with ticket data to decide whether to hold, review, or act.
+              </div>
+            </div>
+            <div className="rounded-2xl border border-[var(--border)] bg-white p-4">
+              <div className="text-sm font-semibold text-[var(--text)]">Live summary</div>
+              <div className="mt-2 text-sm text-[var(--text-muted)]">
+                {observability.observability_context?.summary ?? "No live observability summary available."}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="text-sm text-[var(--text-muted)]">Loading live observability...</div>
+        )}
+      </ControlSection>
+
+      {learningSummary ? <LearningFeedbackCard data={learningSummary} /> : null}
+
+      {analysis ? (
+        <MemoryEvidenceCard
+          memories={analysis.dashboard.context.retrieved_memories}
+          subtitle="The analysis engine now pulls similar past cases before it suggests the next move."
+          emptyText="Run a ticket analysis to see which prior cases the system used as memory evidence."
+        />
+      ) : null}
 
       <ControlSection
         title="Dependencies and probable effect"
@@ -567,6 +692,12 @@ export default function IncidentAnalysisPage() {
       <ControlSection title="Ask in Natural Language" subtitle="Write a question about the selected ticket and read the result below.">
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_auto]">
           <div className="space-y-3">
+            <ChapterCoachCard
+              title="How to ask about a ticket"
+              example="The ticket says a customer-facing database is slow, so you ask what is most likely causing the slowdown and what is safest to do first."
+              mistake="Reading only the title and ignoring the related servers, applications, and events."
+              nextStep="If the answer points to another system, open Action Center or Graph View with that clue."
+            />
             <textarea
               value={question}
               onChange={(event) => setQuestion(event.target.value)}

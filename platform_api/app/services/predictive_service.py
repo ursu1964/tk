@@ -22,6 +22,44 @@ from app.services.topology_service import TopologyService
 from app.simulation.service import SimulationService
 
 
+def _float_from(value: object, default: float = 0.0) -> float:
+    if isinstance(value, dict):
+        for key in ("forecast", "value", "score", "confidence", "mean", "peak", "current_entropy", "entropy"):
+            nested = value.get(key)
+            if isinstance(nested, (int, float, str)) and not isinstance(nested, bool):
+                try:
+                    return float(nested)
+                except (TypeError, ValueError):
+                    continue
+        return default
+    try:
+        if value is None:
+            return default
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _normalize_predictive_insight(predictive_insight: dict) -> dict:
+    if not isinstance(predictive_insight, dict):
+        return {}
+    normalized = dict(predictive_insight)
+    entropy_detail = normalized.get("entropy_forecast")
+    if isinstance(entropy_detail, dict):
+        normalized["entropy_forecast_detail"] = entropy_detail
+        normalized["entropy_forecast"] = _float_from(
+            normalized.get("entropy_forecast_value")
+            or entropy_detail.get("forecast")
+            or entropy_detail.get("value")
+            or entropy_detail.get("current_entropy")
+            or entropy_detail.get("entropy")
+        )
+    else:
+        normalized["entropy_forecast"] = _float_from(entropy_detail)
+    normalized.pop("entropy_forecast_value", None)
+    return normalized
+
+
 class PredictiveService:
     def __init__(self, db: Session, tenant_id: str | None = None) -> None:
         self.db = db
@@ -176,15 +214,17 @@ class PredictiveService:
     ) -> dict:
         from app.models.predictive_insight import PredictiveInsight
 
+        predictive_insight = _normalize_predictive_insight(predictive_insight)
+
         row = PredictiveInsight(
             tenant_id=self.tenant_id,
             incident_id=str(incident_detail["sys_id"]),
             scenario_code=scenario_code,
-            risk_score=float(predictive_insight.get("risk_score", 0.0) or 0.0),
-            chaos_score=float(predictive_insight.get("chaos_score", 0.0) or 0.0),
-            predicted_load=float(predictive_insight.get("predicted_load", 0.0) or 0.0),
-            entropy_current=float(predictive_insight.get("entropy_current", 0.0) or 0.0),
-            entropy_forecast=float(predictive_insight.get("entropy_forecast", 0.0) or 0.0),
+            risk_score=_float_from(predictive_insight.get("risk_score", 0.0)),
+            chaos_score=_float_from(predictive_insight.get("chaos_score", 0.0)),
+            predicted_load=_float_from(predictive_insight.get("predicted_load", 0.0)),
+            entropy_current=_float_from(predictive_insight.get("entropy_current", 0.0)),
+            entropy_forecast=_float_from(predictive_insight.get("entropy_forecast", 0.0)),
             classification=str(predictive_insight.get("classification") or "low"),
             proactive_action=str((predictive_insight.get("proactive_advisory") or {}).get("proactive_action") or "monitor"),
             advisory_only=bool((predictive_insight.get("proactive_advisory") or {}).get("advisory_only", True)),
@@ -194,7 +234,7 @@ class PredictiveService:
                 "context": context,
                 "simulation_metrics": simulation.get("metrics", {}),
                 "lstm_prediction": predictive_insight.get("lstm_prediction", {}),
-                "entropy_forecast": predictive_insight.get("entropy_forecast", {}),
+                "entropy_forecast_detail": predictive_insight.get("entropy_forecast", {}),
                 "pre_incident_detection": predictive_insight.get("pre_incident_detection", {}),
                 "chaos_signal": predictive_insight.get("chaos_signal", {}),
                 "proactive_advisory": predictive_insight.get("proactive_advisory", {}),
@@ -416,7 +456,7 @@ class PredictiveService:
         scenario_description = None
         if isinstance(row.execution_context, dict):
             scenario_description = row.execution_context.get("scenario_description")
-        predictive_insight = dict(row.predictive_insight or {})
+        predictive_insight = _normalize_predictive_insight(dict(row.predictive_insight or {}))
         if not predictive_insight:
             anomaly_prediction = (row.anomaly_summary or {}).get("prediction", {})
             anomaly_swarm = (row.anomaly_summary or {}).get("swarm", {})
@@ -433,6 +473,9 @@ class PredictiveService:
                 "signals": list((row.anomaly_summary or {}).get("signals") or []),
                 "details": {},
             }
+        predictive_insight.setdefault("proactive_action", str((row.advisory or {}).get("recommended_action") or "monitor"))
+        predictive_insight.setdefault("advisory_only", bool((row.anomaly_summary or {}).get("advisory_only", True)))
+        predictive_insight.setdefault("details", {})
         return {
             "id": str(row.id),
             "tenant_id": row.tenant_id,
@@ -512,7 +555,7 @@ class PredictiveService:
             advisory=result_payload["advisory"],
             anomaly_summary=result_payload["anomaly_summary"],
             shadow_ai_plan=result_payload["shadow_ai_plan"],
-            predictive_insight=result_payload["predictive_insight"],
+            predictive_insight=_normalize_predictive_insight(result_payload["predictive_insight"]),
             hybrid_reasoning=result_payload["hybrid_reasoning"],
             topology_intelligence=result_payload["topology_intelligence"],
         )
@@ -520,7 +563,7 @@ class PredictiveService:
         self._persist_predictive_insight(
             incident_detail=incident_detail,
             scenario_code=resolved_scenario_code,
-            predictive_insight=result_payload["predictive_insight"],
+            predictive_insight=_normalize_predictive_insight(result_payload["predictive_insight"]),
             context=context,
             simulation=simulation,
             predictive_run_id=str(persisted.id),
@@ -674,7 +717,7 @@ class PredictiveService:
             row.advisory = result_payload["advisory"]
             row.anomaly_summary = result_payload["anomaly_summary"]
             row.shadow_ai_plan = result_payload["shadow_ai_plan"]
-            row.predictive_insight = result_payload["predictive_insight"]
+            row.predictive_insight = _normalize_predictive_insight(result_payload["predictive_insight"])
             row.hybrid_reasoning = result_payload["hybrid_reasoning"]
             row.topology_intelligence = result_payload["topology_intelligence"]
             row.status = "completed"
@@ -684,7 +727,7 @@ class PredictiveService:
             self._persist_predictive_insight(
                 incident_detail=incident_detail,
                 scenario_code=row.scenario_code,
-                predictive_insight=result_payload["predictive_insight"],
+                predictive_insight=_normalize_predictive_insight(result_payload["predictive_insight"]),
                 context=context,
                 simulation=simulation,
                 predictive_run_id=str(row.id),

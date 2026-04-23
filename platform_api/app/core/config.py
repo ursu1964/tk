@@ -46,6 +46,11 @@ class Settings(BaseSettings):
     ALERTMANAGER_URL: str | None = None
     OBSERVABILITY_DASHBOARD_PATH: str = "/d/platform-overview"
 
+    MCP_CMDB_URL: str | None = None
+    MCP_TICKETING_URL: str | None = None
+    MCP_OBSERVABILITY_URL: str | None = None
+    MCP_TIMEOUT_SECONDS: int = 5
+
     KUBERNETES_ENABLED: bool = False
     KUBERNETES_API_SERVER: str | None = "https://kubernetes.default.svc"
     KUBERNETES_NAMESPACE: str = "default"

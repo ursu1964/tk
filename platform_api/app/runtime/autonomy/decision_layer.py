@@ -85,6 +85,10 @@ def build_decision_preview(
         f"{len(pending_approvals)} action(s) require approval.",
         f"{len(blocked)} action(s) were blocked by policy.",
     ]
+    retrieved_memories = context.get("retrieved_memories") or []
+    if isinstance(retrieved_memories, list) and retrieved_memories:
+        similar_cases = [memory for memory in retrieved_memories if isinstance(memory, dict)]
+        summary.insert(2, f"Retrieved {len(similar_cases)} similar past case(s) to guide the decision.")
 
     return {
         "context": context,

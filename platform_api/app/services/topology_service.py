@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.domain.pressure.pressure_score import PRESSURE_WEIGHTS
+from app.integrations.mcp import CmdbClient
 from app.domain.topology.graph import ServiceGraph
 from app.domain.topology.propagation import propagate_chaos
 from app.models.application import Application
@@ -25,6 +26,7 @@ class TopologyService:
     def build_status(self) -> dict:
         graph = ServiceGraph()
         base_chaos: dict[str, float] = {}
+        cmdb = CmdbClient(self.db)
 
         servers = self.db.execute(select(Server)).scalars().all()
         applications = self.db.execute(select(Application)).scalars().all()
@@ -34,6 +36,12 @@ class TopologyService:
 
         server_scores: dict[str, float] = {}
         application_scores: dict[str, float] = {}
+        server_applications: dict[str, list[Application]] = {str(server.id): [] for server in servers}
+        application_servers: dict[str, list[Server]] = {str(application.id): [] for application in applications}
+        server_incidents: dict[str, list[Incident]] = {str(server.id): [] for server in servers}
+        application_incidents: dict[str, list[Incident]] = {str(application.id): [] for application in applications}
+        server_contexts: dict[str, dict] = {}
+        application_contexts: dict[str, dict] = {}
 
         for server in servers:
             node_name = f"server:{server.hostname}"
@@ -50,24 +58,40 @@ class TopologyService:
             src = f"server:{server_name_by_id.get(link.server_id, link.server_id)}"
             dst = f"application:{app_name_by_id.get(link.application_id, link.application_id)}"
             graph.add_dependency(src, dst)
+            server_applications.setdefault(str(link.server_id), []).append(link.application)
+            application_servers.setdefault(str(link.application_id), []).append(link.server)
 
         for link in server_links:
             hostname = server_name_by_id.get(link.server_id)
             if hostname:
                 server_scores[hostname] = server_scores.get(hostname, 0.0) + _incident_score(link.incident.priority if link.incident else None)
+            if link.incident is not None:
+                server_incidents.setdefault(str(link.server_id), []).append(link.incident)
 
         for link in application_links:
             name = app_name_by_id.get(link.application_id)
             if name:
                 application_scores[name] = application_scores.get(name, 0.0) + _incident_score(link.incident.priority if link.incident else None)
+            if link.incident is not None:
+                application_incidents.setdefault(str(link.application_id), []).append(link.incident)
 
         for server in servers:
             node_name = f"server:{server.hostname}"
             base_chaos[node_name] = min(1.0, server_scores.get(server.hostname, 0.0) / 24.0)
+            server_contexts[str(server.id)] = cmdb.server_context(
+                server,
+                related_applications=server_applications.get(str(server.id), []),
+                related_incidents=server_incidents.get(str(server.id), []),
+            )
 
         for application in applications:
             node_name = f"application:{application.name}"
             base_chaos[node_name] = min(1.0, application_scores.get(application.name, 0.0) / 24.0)
+            application_contexts[str(application.id)] = cmdb.application_context(
+                application,
+                related_servers=application_servers.get(str(application.id), []),
+                related_incidents=application_incidents.get(str(application.id), []),
+            )
 
         effective_chaos = propagate_chaos(graph, base_chaos, damping=0.3, iterations=2)
         critical_nodes = sorted(
@@ -77,6 +101,30 @@ class TopologyService:
                     "base_chaos": round(base_chaos.get(node, 0.0), 4),
                     "effective_chaos": round(score, 4),
                     "kind": graph.nodes.get(node, {}).get("kind", "unknown"),
+                    "owner_team": (
+                        server_contexts.get(graph.nodes.get(node, {}).get("id", ""), {}).get("owner_team")
+                        if graph.nodes.get(node, {}).get("kind") == "server"
+                        else application_contexts.get(graph.nodes.get(node, {}).get("id", ""), {}).get("owner_team")
+                    ),
+                    "customer_facing": bool(
+                        (
+                            server_contexts.get(graph.nodes.get(node, {}).get("id", ""), {}).get("customer_facing")
+                            if graph.nodes.get(node, {}).get("kind") == "server"
+                            else application_contexts.get(graph.nodes.get(node, {}).get("id", ""), {}).get("customer_facing")
+                        )
+                    ),
+                    "dependency_count": int(
+                        (
+                            server_contexts.get(graph.nodes.get(node, {}).get("id", ""), {}).get("dependency_count", 0)
+                            if graph.nodes.get(node, {}).get("kind") == "server"
+                            else application_contexts.get(graph.nodes.get(node, {}).get("id", ""), {}).get("dependency_count", 0)
+                        )
+                    ),
+                    "blast_radius": (
+                        server_contexts.get(graph.nodes.get(node, {}).get("id", ""), {}).get("blast_radius")
+                        if graph.nodes.get(node, {}).get("kind") == "server"
+                        else application_contexts.get(graph.nodes.get(node, {}).get("id", ""), {}).get("blast_radius")
+                    ),
                 }
                 for node, score in effective_chaos.items()
             ],
@@ -99,6 +147,7 @@ class TopologyService:
         graph = status["graph"]
         base_chaos = status["base_chaos"]
         effective_chaos = status["effective_chaos"]
+        cmdb = CmdbClient(self.db)
         if node_id not in base_chaos and node_id not in effective_chaos:
             return None
 
@@ -130,6 +179,11 @@ class TopologyService:
                 .scalars()
                 .all()
             )
+            cmdb_context = cmdb.server_context(
+                server,
+                related_applications=related_applications,
+                related_incidents=related_incidents,
+            )
             return {
                 "node_id": node_id,
                 "kind": kind,
@@ -139,11 +193,20 @@ class TopologyService:
                     "ip_address": server.ip_address,
                     "environment": server.environment,
                     "created_at": server.created_at.isoformat() if server.created_at else None,
+                    "owner_team": cmdb_context.get("owner_team"),
+                    "tier": cmdb_context.get("tier"),
+                    "customer_facing": cmdb_context.get("customer_facing"),
+                    "criticality": cmdb_context.get("criticality"),
+                    "blast_radius": cmdb_context.get("blast_radius"),
+                    "dependency_count": cmdb_context.get("dependency_count", 0),
+                    "business_effect": cmdb_context.get("business_effect"),
+                    "cmdb_source": cmdb_context.get("source"),
                 },
                 "base_chaos": round(base_chaos.get(node_id, 0.0), 4),
                 "effective_chaos": round(effective_chaos.get(node_id, 0.0), 4),
                 "upstream": upstream,
                 "downstream": neighbors,
+                "cmdb_context": cmdb_context,
                 "related_incidents": [
                     {
                         "sys_id": str(incident.sys_id),
@@ -190,6 +253,11 @@ class TopologyService:
                 .scalars()
                 .all()
             )
+            cmdb_context = cmdb.application_context(
+                application,
+                related_servers=related_servers,
+                related_incidents=related_incidents,
+            )
             return {
                 "node_id": node_id,
                 "kind": kind,
@@ -199,11 +267,19 @@ class TopologyService:
                     "tier": application.tier,
                     "owner": application.owner,
                     "created_at": application.created_at.isoformat() if application.created_at else None,
+                    "owner_team": cmdb_context.get("owner_team"),
+                    "customer_facing": cmdb_context.get("customer_facing"),
+                    "criticality": cmdb_context.get("criticality"),
+                    "blast_radius": cmdb_context.get("blast_radius"),
+                    "dependency_count": cmdb_context.get("dependency_count", 0),
+                    "business_effect": cmdb_context.get("business_effect"),
+                    "cmdb_source": cmdb_context.get("source"),
                 },
                 "base_chaos": round(base_chaos.get(node_id, 0.0), 4),
                 "effective_chaos": round(effective_chaos.get(node_id, 0.0), 4),
                 "upstream": upstream,
                 "downstream": neighbors,
+                "cmdb_context": cmdb_context,
                 "related_incidents": [
                     {
                         "sys_id": str(incident.sys_id),

@@ -6,8 +6,13 @@ type Props = {
 
 export default function IncidentSlaStatusSection({ sla }: Props) {
   return (
-    <section className="rounded-2xl border bg-white p-4 shadow-sm">
-      <h2 className="mb-3 text-lg font-semibold">SLA Status</h2>
+    <section className="analytics-surface surface-card p-4">
+      <div className="analytics-surface__header">
+        <div>
+          <div className="analytics-surface__eyebrow">SLA status</div>
+          <h3 className="analytics-surface__title">Timing pressure for this incident</h3>
+        </div>
+      </div>
       {!sla ? (
         <div className="text-sm text-gray-500">No SLA data available.</div>
       ) : (
@@ -24,4 +29,3 @@ export default function IncidentSlaStatusSection({ sla }: Props) {
     </section>
   );
 }
-

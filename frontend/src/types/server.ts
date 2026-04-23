@@ -1,3 +1,5 @@
+import type { CmdbContext } from "./cmdb";
+
 export type ServerRead = {
   id: string;
   hostname: string;
@@ -33,6 +35,7 @@ export type ServerDetailRead = ServerRead & {
   incident_count: number;
   application_count: number;
   pressure?: Pressure | null;
+  cmdb_context?: CmdbContext | null;
   related_applications: RelatedApplicationItem[];
   related_incidents: RelatedIncidentItem[];
 };

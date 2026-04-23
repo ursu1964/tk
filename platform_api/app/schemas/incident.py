@@ -107,10 +107,31 @@ class IncidentExecutionContextRead(BaseModel):
     related_events: list[str] = Field(default_factory=list)
 
 
+class TicketingHistoryEntryRead(BaseModel):
+    status: str | None = None
+    timestamp: datetime | None = None
+    note: str | None = None
+
+
+class TicketingContextRead(BaseModel):
+    source: str | None = None
+    source_system: str | None = None
+    ticket_number: str | None = None
+    external_state: str | None = None
+    priority: int | None = None
+    assignment_group: str | None = None
+    assignee: str | None = None
+    sync_status: str | None = None
+    summary: str | None = None
+    business_effect: str | None = None
+    history: list[TicketingHistoryEntryRead] = Field(default_factory=list)
+
+
 class IncidentDetailRead(IncidentRead):
     sla: IncidentSlaRead | None = None
     breach_risk: IncidentBreachRiskRead | None = None
     correlation_confidence: list[IncidentCorrelationConfidenceRead] = Field(default_factory=list)
+    ticketing_context: TicketingContextRead | None = None
     related_servers: list[IncidentRelatedServerRead] = Field(default_factory=list)
     related_applications: list[IncidentRelatedApplicationRead] = Field(default_factory=list)
     related_events: list[IncidentRelatedEventRead] = Field(default_factory=list)

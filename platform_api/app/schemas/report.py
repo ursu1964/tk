@@ -44,6 +44,32 @@ class ReportForecastSummaryRead(BaseModel):
     growth_risk: str
 
 
+class ReportLearningActionFeedbackRead(BaseModel):
+    action_count: int
+    success_rate: float
+    recent_success_rate: float
+    top_action: str | None = None
+    top_action_success_rate: float
+    top_action_count: int
+    source: str
+
+
+class ReportLearningForecastFeedbackRead(BaseModel):
+    run_count: int
+    consistency_score: float
+    avg_peak_drift: float
+    avg_mean_drift: float
+    avg_confidence_drift: float
+    trend_agreement_rate: float
+    source: str
+
+
+class ReportLearningSummaryRead(BaseModel):
+    action_feedback: ReportLearningActionFeedbackRead
+    forecast_feedback: ReportLearningForecastFeedbackRead
+    learning_note: str
+
+
 class ReportPackRead(BaseModel):
     title: str
     window: ReportWindowRead
@@ -51,6 +77,7 @@ class ReportPackRead(BaseModel):
     operational_brief: OperationalBriefRead
     analytics_summary: ReportAnalyticsSummaryRead
     forecast_summary: ReportForecastSummaryRead
+    learning_summary: ReportLearningSummaryRead
     recommended_actions: list[str]
     print_mode: bool
 

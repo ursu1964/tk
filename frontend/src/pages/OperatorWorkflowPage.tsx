@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ControlDecisionCard, ControlPageFrame, ControlSection, ControlTimeline, EventStreamPanel, SimulationModal } from "../components/control";
+import ChapterCoachCard from "../components/shared/ChapterCoachCard";
 import { getAnalyticsSummary, getObservabilityStatus } from "../api/analytics";
 import { getEventStream } from "../api/events";
 import { getReportPreview, runSimulation, testSimulationPolicy } from "../api/reports";
@@ -149,6 +150,12 @@ export default function OperatorWorkflowPage() {
       </ControlSection>
 
       <ControlSection title="Scenario Selector" subtitle="Choose the operational shape before simulating the action.">
+        <ChapterCoachCard
+          title="How to choose a workflow scenario"
+          example="A customer-facing service starts failing in one corner of the stack, so you pick a cascade scenario to practice containment under pressure."
+          mistake="Using the wrong scenario type and learning the wrong lesson."
+          nextStep="After simulation, compare the chosen path with the event stream and decision surface."
+        />
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
           {workflowScenarios.map((scenario) => {
             const active = scenario.code === selectedScenario;

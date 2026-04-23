@@ -28,3 +28,10 @@ def test_hybrid_reasoning_builds_shadow_only_recommendation() -> None:
     assert result["graph_summary"]["dominant_node"] in {"server:db", "application:api"}
     assert "explanation" in result["semantic"]
     assert result["semantic"]["approval_required"] is True
+    assert result["semantic"]["human_approval_required"] is True
+    assert isinstance(result["semantic"]["business_value"], str)
+    assert isinstance(result["semantic"]["safe_alternatives"], list)
+    assert isinstance(result["semantic"]["why_this_matters"], str)
+    assert isinstance(result["recommendation"]["business_value"], str)
+    assert isinstance(result["recommendation"]["safe_alternatives"], list)
+    assert isinstance(result["recommendation"]["why_this_matters"], str)

@@ -1,6 +1,7 @@
 import type { ReportSnapshotRead } from "../../types/reports";
 import type { ReportPack } from "../../types/report";
 import ExecutiveRiskSummaryCard from "./ExecutiveRiskSummaryCard";
+import LearningFeedbackCard from "./LearningFeedbackCard";
 import OperationalBriefCard from "./OperationalBriefCard";
 import ReportAnalyticsSection from "./ReportAnalyticsSection";
 import ReportForecastSection from "./ReportForecastSection";
@@ -52,6 +53,7 @@ export default function ReportSnapshotDetail({ snapshot }: Props) {
         <>
           <ReportHeader title={payload.title} generatedAt={payload.window.generated_at} />
           <ExecutiveRiskSummaryCard data={payload.executive_summary} />
+          <LearningFeedbackCard data={payload.learning_summary} />
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
             <ReportAnalyticsSection data={payload.analytics_summary} />
             <ReportForecastSection data={payload.forecast_summary} />

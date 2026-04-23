@@ -26,6 +26,24 @@ def _score_action(*, action: str, context: dict, forecast: dict) -> float:
     else:
         score = max(0.0, min(1.0, chaos * 0.3 + anomaly * 0.3 + instability * 0.3))
 
+    retrieved_memories = context.get("retrieved_memories") or []
+    if isinstance(retrieved_memories, list) and retrieved_memories:
+        support = 0
+        caution = 0
+        for memory in retrieved_memories:
+            if not isinstance(memory, dict):
+                continue
+            if str(memory.get("action") or "").lower() != action.lower():
+                continue
+            if memory.get("success") is True:
+                support += 1
+            elif memory.get("success") is False:
+                caution += 1
+        if support > 0:
+            score += min(0.12, support * 0.04)
+        if caution > 0:
+            score -= min(0.08, caution * 0.03)
+
     return round(max(0.0, min(1.0, score)), 2)
 
 

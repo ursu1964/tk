@@ -16,40 +16,35 @@ export default function IncidentSummaryCards({ incident }: Props) {
 
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-      <div className="rounded-2xl border bg-white p-4 shadow-sm">
-        <div className="text-sm text-gray-500">Status</div>
-        <div className="mt-2 text-2xl font-bold">{stateLabel}</div>
-        <div className="mt-1 text-sm text-gray-600">{incident.state ?? "N/A"}</div>
+      <div className="analytics-stat-card">
+        <div className="analytics-stat-card__label">Status</div>
+        <div className="analytics-stat-card__value">{stateLabel}</div>
+        <div className="analytics-stat-card__detail">{incident.state ?? "N/A"}</div>
       </div>
 
-      <div className="rounded-2xl border bg-white p-4 shadow-sm">
-        <div className="text-sm text-gray-500">SLA State</div>
-        <div className="mt-2 text-2xl font-bold">{incident.sla?.status ?? "N/A"}</div>
-        <div className="mt-1 text-sm text-gray-600">
+      <div className="analytics-stat-card">
+        <div className="analytics-stat-card__label">SLA State</div>
+        <div className="analytics-stat-card__value">{incident.sla?.status ?? "N/A"}</div>
+        <div className="analytics-stat-card__detail">
           {incident.sla?.sla_due ? new Date(incident.sla.sla_due).toLocaleString() : "No SLA due"}
         </div>
       </div>
 
-      <div className="rounded-2xl border bg-white p-4 shadow-sm">
-        <div className="text-sm text-gray-500">Breach Risk</div>
-        <div className="mt-2 text-2xl font-bold">
+      <div className="analytics-stat-card">
+        <div className="analytics-stat-card__label">Breach Risk</div>
+        <div className="analytics-stat-card__value">
           {incident.breach_risk ? `${Math.round(incident.breach_risk.score * 100)}%` : "N/A"}
         </div>
-        <div className="mt-1 text-sm text-gray-600">
-          {formatRiskLabel(incident.breach_risk?.label)}
-        </div>
+        <div className="analytics-stat-card__detail">{formatRiskLabel(incident.breach_risk?.label)}</div>
       </div>
 
-      <div className="rounded-2xl border bg-white p-4 shadow-sm">
-        <div className="text-sm text-gray-500">Related Objects</div>
-        <div className="mt-2 text-2xl font-bold">
-          {relatedServerCount + relatedApplicationCount + relatedEventCount}
-        </div>
-        <div className="mt-1 text-sm text-gray-600">
+      <div className="analytics-stat-card">
+        <div className="analytics-stat-card__label">Related Objects</div>
+        <div className="analytics-stat-card__value">{relatedServerCount + relatedApplicationCount + relatedEventCount}</div>
+        <div className="analytics-stat-card__detail">
           {relatedServerCount} servers, {relatedApplicationCount} applications, {relatedEventCount} events
         </div>
       </div>
     </div>
   );
 }
-

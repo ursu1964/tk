@@ -143,6 +143,19 @@ export type PredictiveRun = {
       explanation: string;
       recommended_action: string;
       alternatives: string[];
+      safe_alternatives?: string[];
+      business_value?: string;
+      why_this_matters?: string;
+      human_approval_required?: boolean;
+      cmdb_source?: string;
+      cmdb_context?: {
+        owner_team?: string | null;
+        criticality?: string | null;
+        customer_facing?: boolean | null;
+        blast_radius?: string | null;
+        business_effect?: string | null;
+        source?: string | null;
+      };
       confidence: number;
       safety: {
         advisory_only: boolean;
@@ -157,6 +170,19 @@ export type PredictiveRun = {
       advisory_only: boolean;
       reason: string;
       alternatives: string[];
+      safe_alternatives?: string[];
+      business_value?: string;
+      why_this_matters?: string;
+      human_approval_required?: boolean;
+      cmdb_source?: string;
+      cmdb_context?: {
+        owner_team?: string | null;
+        criticality?: string | null;
+        customer_facing?: boolean | null;
+        blast_radius?: string | null;
+        business_effect?: string | null;
+        source?: string | null;
+      };
     };
     status: string;
   };

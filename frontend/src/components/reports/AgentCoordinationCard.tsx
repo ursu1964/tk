@@ -133,6 +133,20 @@ export default function AgentCoordinationCard({ data, onLoad, onTrigger, onPing 
               In practice, more active agents and healthier heartbeats usually mean better coverage when the system is under pressure.
             </div>
           </div>
+          <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3 text-sm text-slate-700">
+            <div className="font-semibold text-slate-900">Agent lifecycle</div>
+            <pre className="mt-2 whitespace-pre-wrap font-mono text-xs leading-6 text-slate-600">{`signal / tick
+  -> ObservabilityAgent
+  -> DiagnosisAgent
+  -> ForecastAgent
+  -> DecisionAgent
+  -> ExecutionAgent
+  -> outcome / memory / audit trail`}</pre>
+            <div className="mt-2 text-xs text-slate-600">
+              A new signal wakes the stack, observability measures pressure and chaos, diagnosis checks likely causes, forecast predicts the next
+              move, decision chooses candidate actions, and execution records the result.
+            </div>
+          </div>
           <div className="flex flex-wrap gap-2 text-xs">
             <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-1 text-emerald-700">Fresh</span>
             <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-1 text-amber-700">Aging</span>

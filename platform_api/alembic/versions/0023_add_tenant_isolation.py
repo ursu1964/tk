@@ -56,10 +56,16 @@ def upgrade() -> None:
         op.add_column(table_name, sa.Column("tenant_id", column_type, nullable=False, server_default="default"))
         op.create_index(f"idx_{table_name}_tenant_id", table_name, ["tenant_id"])
 
-    op.drop_constraint("uq_incidents_number", "incidents", type_="unique")
-    op.create_unique_constraint("uq_incidents_tenant_number", "incidents", ["tenant_id", "number"])
+    bind = op.get_bind()
+    inspector = sa.inspect(bind)
+    incidents_unique_constraints = {constraint["name"] for constraint in inspector.get_unique_constraints("incidents")}
+    op.execute(sa.text('ALTER TABLE incidents DROP CONSTRAINT IF EXISTS uq_incidents_number'))
+    if "uq_incidents_tenant_number" not in incidents_unique_constraints:
+        op.create_unique_constraint("uq_incidents_tenant_number", "incidents", ["tenant_id", "number"])
 
-    op.create_unique_constraint("uq_report_policy_rules_tenant_rule_code", "report_policy_rules", ["tenant_id", "rule_code"])
+    report_policy_rule_constraints = {constraint["name"] for constraint in inspector.get_unique_constraints("report_policy_rules")}
+    if "uq_report_policy_rules_tenant_rule_code" not in report_policy_rule_constraints:
+        op.create_unique_constraint("uq_report_policy_rules_tenant_rule_code", "report_policy_rules", ["tenant_id", "rule_code"])
 
 
 def downgrade() -> None:

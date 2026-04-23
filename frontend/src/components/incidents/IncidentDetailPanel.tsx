@@ -7,7 +7,7 @@ type Props = {
 export default function IncidentDetailPanel({ incident }: Props) {
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl border bg-white p-6">
+      <div className="surface-card analytics-surface p-6">
         <h2 className="mb-4 text-xl font-semibold">{incident.number}</h2>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -62,7 +62,7 @@ export default function IncidentDetailPanel({ incident }: Props) {
         </div>
       </div>
 
-      <div className="rounded-2xl border bg-white p-6">
+      <div className="surface-card analytics-surface p-6">
         <h3 className="mb-3 text-lg font-semibold">Description</h3>
         <div className="space-y-4">
           <div>
@@ -84,7 +84,7 @@ export default function IncidentDetailPanel({ incident }: Props) {
         </div>
       </div>
 
-      <div className="rounded-2xl border bg-white p-6">
+      <div className="surface-card analytics-surface p-6">
         <h3 className="mb-3 text-lg font-semibold">Timing and Closure</h3>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           <div>
@@ -114,7 +114,7 @@ export default function IncidentDetailPanel({ incident }: Props) {
         </div>
       </div>
 
-      <div className="rounded-2xl border bg-white p-6">
+      <div className="surface-card analytics-surface p-6">
         <h3 className="mb-3 text-lg font-semibold">Topology and Diagnostics</h3>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           <div>
@@ -148,7 +148,7 @@ export default function IncidentDetailPanel({ incident }: Props) {
         </div>
       </div>
 
-      <div className="rounded-2xl border bg-white p-6">
+      <div className="surface-card analytics-surface p-6">
         <h3 className="mb-3 text-lg font-semibold">Execution Context</h3>
         {incident.execution_context ? (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -183,6 +183,67 @@ export default function IncidentDetailPanel({ incident }: Props) {
           </div>
         ) : (
           <div className="text-sm text-gray-500">No execution context available.</div>
+        )}
+      </div>
+
+      <div className="rounded-2xl border bg-white p-6">
+        <h3 className="mb-3 text-lg font-semibold">Ticketing Context</h3>
+        {incident.ticketing_context ? (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+              <div>
+                <div className="text-xs uppercase text-gray-500">Source System</div>
+                <div>{incident.ticketing_context.source_system ?? "N/A"}</div>
+              </div>
+              <div>
+                <div className="text-xs uppercase text-gray-500">Ticket Number</div>
+                <div>{incident.ticketing_context.ticket_number ?? incident.number}</div>
+              </div>
+              <div>
+                <div className="text-xs uppercase text-gray-500">External State</div>
+                <div>{incident.ticketing_context.external_state ?? "N/A"}</div>
+              </div>
+              <div>
+                <div className="text-xs uppercase text-gray-500">Assignment Group</div>
+                <div>{incident.ticketing_context.assignment_group ?? "N/A"}</div>
+              </div>
+              <div>
+                <div className="text-xs uppercase text-gray-500">Assignee</div>
+                <div>{incident.ticketing_context.assignee ?? "N/A"}</div>
+              </div>
+              <div>
+                <div className="text-xs uppercase text-gray-500">Sync Status</div>
+                <div>{incident.ticketing_context.sync_status ?? "N/A"}</div>
+              </div>
+            </div>
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)] p-4 text-sm text-[var(--text-muted)]">
+              {incident.ticketing_context.summary ?? "No ticketing summary available."}
+            </div>
+            <div className="space-y-2">
+              <div className="text-xs uppercase text-gray-500">Ticket History</div>
+              <div className="space-y-2">
+                {(incident.ticketing_context.history ?? []).length > 0 ? (
+                  incident.ticketing_context.history!.map((entry, index) => (
+                    <div key={`${entry.status ?? "entry"}-${index}`} className="rounded-xl border border-[var(--border)] bg-white p-3 text-sm">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-full bg-[var(--surface-soft)] px-2 py-1 text-xs font-medium uppercase tracking-wide text-[var(--text-soft)]">
+                          {entry.status ?? "update"}
+                        </span>
+                        <span className="text-xs text-gray-500">
+                          {entry.timestamp ? new Date(entry.timestamp).toLocaleString() : "n/a"}
+                        </span>
+                      </div>
+                      <div className="mt-2 text-gray-700">{entry.note ?? "No note available."}</div>
+                    </div>
+                  ))
+                ) : (
+                  <div className="text-sm text-gray-500">No ticket history available.</div>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="text-sm text-gray-500">No ticketing context available.</div>
         )}
       </div>
     </div>

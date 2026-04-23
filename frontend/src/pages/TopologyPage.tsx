@@ -1,15 +1,20 @@
 import { useEffect, useState } from "react";
 import { ControlSection } from "../components/control";
+import { getReportPreview } from "../api/reports";
 import Header from "../components/layout/Header";
 import TopologyGraph from "../components/graph/TopologyGraph";
 import TopologyDrilldownCard from "../components/reports/TopologyDrilldownCard";
+import LearningFeedbackCard from "../components/reports/LearningFeedbackCard";
+import LearningLoopRibbon from "../components/shared/LearningLoopRibbon";
 import { getTopologyNode, getTopologySummary } from "../api/topology";
 import type { TopologyNodeDetail, TopologySummary } from "../types/topology";
+import type { ReportLearningSummary } from "../types/report";
 
 export default function TopologyPage() {
   const [summary, setSummary] = useState<TopologySummary | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [nodeDetail, setNodeDetail] = useState<TopologyNodeDetail | null>(null);
+  const [learningSummary, setLearningSummary] = useState<ReportLearningSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -19,6 +24,12 @@ export default function TopologyPage() {
         setLoading(true);
         const data = await getTopologySummary();
         setSummary(data);
+        try {
+          const reportPreview = await getReportPreview("7d");
+          setLearningSummary(reportPreview.learning_summary);
+        } catch {
+          setLearningSummary(null);
+        }
         const firstNode = data.critical_nodes[0]?.node ?? Object.keys(data.effective_chaos)[0] ?? null;
         setSelectedNodeId(firstNode);
         if (firstNode) {
@@ -75,6 +86,10 @@ export default function TopologyPage() {
     };
   }
 
+  const learningLoopNote = learningSummary
+    ? `Today Topology learned which paths and interventions actually shrink blast radius.`
+    : null;
+
   if (loading) {
     return <div className="p-6">Loading topology...</div>;
   }
@@ -89,6 +104,7 @@ export default function TopologyPage() {
         title="Topology"
         subtitle="Local-first service graph with incident links and topology-aware risk."
       />
+      <LearningLoopRibbon note={learningLoopNote} />
       <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)] p-3 text-sm text-[var(--text-muted)]">
         Start with the critical nodes, then open the graph and drill into the node that looks hottest or has the most linked incidents.
       </div>
@@ -219,6 +235,10 @@ export default function TopologyPage() {
                   {describeCriticalNode(node.base_chaos, node.effective_chaos, summary.graph[node.node]?.length ?? 0).incidents}
                 </div>
                 <div className="mt-2 text-xs text-gray-500">
+                  Owner: {node.owner_team ?? "unassigned"} · {node.customer_facing ? "customer-facing" : "internal"}
+                </div>
+                <div className="mt-1 text-xs text-gray-500">{node.blast_radius ?? "No blast radius summary yet."}</div>
+                <div className="mt-2 text-xs text-gray-500">
                   {describeCriticalNode(node.base_chaos, node.effective_chaos, summary.graph[node.node]?.length ?? 0).practical}
                 </div>
               </button>
@@ -230,6 +250,8 @@ export default function TopologyPage() {
       <TopologyGraph summary={summary} selectedNodeId={selectedNodeId} linkedIncidents={nodeDetail?.related_incidents ?? []} />
 
       <TopologyDrilldownCard data={nodeDetail} onSelectNode={handleSelectNode} />
+
+      {learningSummary ? <LearningFeedbackCard data={learningSummary} /> : null}
 
       {summary?.topology_intelligence && (
         <section className="rounded-2xl border bg-white p-5 shadow-sm">

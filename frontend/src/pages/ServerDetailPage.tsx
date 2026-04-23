@@ -2,17 +2,22 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { ControlSection } from "../components/control";
 import { getServer } from "../api/servers";
+import { getReportPreview } from "../api/reports";
 import Header from "../components/layout/Header";
 import ServerDetailPanel from "../components/servers/ServerDetailPanel";
 import ServerPressureCard from "../components/servers/ServerPressureCard";
 import ServerRelatedApplications from "../components/servers/ServerRelatedApplications";
 import ServerRelatedIncidents from "../components/servers/ServerRelatedIncidents";
+import LearningFeedbackCard from "../components/reports/LearningFeedbackCard";
+import LearningLoopRibbon from "../components/shared/LearningLoopRibbon";
 import type { ServerDetailRead } from "../types/server";
+import type { ReportLearningSummary } from "../types/report";
 import { hasRouteId, missingRouteIdMessage } from "../lib/detailLoadGuards";
 
 export default function ServerDetailPage() {
   const { serverId } = useParams();
   const [server, setServer] = useState<ServerDetailRead | null>(null);
+  const [learningSummary, setLearningSummary] = useState<ReportLearningSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -28,6 +33,12 @@ export default function ServerDetailPage() {
         setLoading(true);
         const result = await getServer(serverId);
         setServer(result);
+        try {
+          const reportPreview = await getReportPreview("7d");
+          setLearningSummary(reportPreview.learning_summary);
+        } catch {
+          setLearningSummary(null);
+        }
         setError(null);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load server detail");
@@ -84,6 +95,10 @@ export default function ServerDetailPage() {
     };
   }, [server]);
 
+  const learningLoopNote = learningSummary
+    ? `Today this server view learned which host dependencies tend to light up together and which responses calm them down.`
+    : null;
+
   if (loading) return <div>Loading server detail...</div>;
   if (error) return <div className="text-red-600">{error}</div>;
   if (!server) return <div>Server not found.</div>;
@@ -94,10 +109,40 @@ export default function ServerDetailPage() {
         title={`Server Detail: ${server.hostname}`}
         subtitle="Topology-aware infrastructure view with linked applications and incidents."
       />
+      <LearningLoopRibbon note={learningLoopNote} />
       <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)] p-3 text-sm text-[var(--text-muted)]">
         Start with the server summary, then use the related applications and incidents to see whether this host is a shared dependency
         or just part of the background stack.
       </div>
+      <ControlSection title="CMDB context" subtitle="This is the ownership and dependency layer behind the server.">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <div className="rounded-2xl border border-[var(--border)] bg-white p-4">
+            <div className="text-sm font-semibold text-[var(--text)]">Owner team</div>
+            <div className="mt-2 text-xl font-semibold text-[var(--ink)]">{server.cmdb_context?.owner_team ?? "N/A"}</div>
+          </div>
+          <div className="rounded-2xl border border-[var(--border)] bg-white p-4">
+            <div className="text-sm font-semibold text-[var(--text)]">Environment</div>
+            <div className="mt-2 text-xl font-semibold text-[var(--ink)]">{server.cmdb_context?.environment ?? server.environment ?? "N/A"}</div>
+          </div>
+          <div className="rounded-2xl border border-[var(--border)] bg-white p-4">
+            <div className="text-sm font-semibold text-[var(--text)]">Customer-facing</div>
+            <div className="mt-2 text-xl font-semibold text-[var(--ink)]">
+              {server.cmdb_context?.customer_facing ? "Yes" : "No"}
+            </div>
+          </div>
+          <div className="rounded-2xl border border-[var(--border)] bg-white p-4">
+            <div className="text-sm font-semibold text-[var(--text)]">Blast radius</div>
+            <div className="mt-2 text-xl font-semibold text-[var(--ink)]">{server.cmdb_context?.blast_radius ?? "N/A"}</div>
+          </div>
+        </div>
+        <div className="mt-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)] p-4 text-sm text-[var(--text-muted)]">
+          {server.cmdb_context?.business_effect ??
+            "The CMDB context explains how this server influences the rest of the stack and why it matters to the business."}
+        </div>
+      </ControlSection>
+
+      {learningSummary ? <LearningFeedbackCard data={learningSummary} /> : null}
+
       <ControlSection
         title="How to read this server"
         subtitle="These values explain the role of the host, how many things depend on it, and how much incident pressure it is carrying."

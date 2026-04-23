@@ -18,8 +18,12 @@ def run_analysis(
 ) -> AnalysisRunRead:
     service = ActionCenterService(db)
     data = payload.model_dump()
-    data["trace_context"] = {
-        "request_id": getattr(request.state, "request_id", None),
-        "correlation_id": getattr(request.state, "correlation_id", None),
-    }
+    trace_context = dict(data.get("trace_context") or {})
+    request_id = getattr(request.state, "request_id", None)
+    correlation_id = getattr(request.state, "correlation_id", None)
+    if request_id:
+        trace_context["request_id"] = str(request_id)
+    if correlation_id:
+        trace_context["correlation_id"] = str(correlation_id)
+    data["trace_context"] = trace_context
     return AnalysisRunRead(**service.run_analysis(data))

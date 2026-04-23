@@ -13,6 +13,7 @@ def build_report_pack(
     end_at: str,
     analytics: dict,
     forecast: dict,
+    learning: dict,
     print_mode: bool,
 ) -> dict:
     executive_summary = build_executive_summary(analytics=analytics, forecast=forecast)
@@ -51,6 +52,7 @@ def build_report_pack(
         "operational_brief": operational_brief,
         "analytics_summary": analytics_summary,
         "forecast_summary": forecast_summary,
+        "learning_summary": learning,
         "recommended_actions": operational_brief["recommended_actions"],
         "print_mode": print_mode,
     }

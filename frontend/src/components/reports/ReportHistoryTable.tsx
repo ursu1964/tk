@@ -7,9 +7,17 @@ type Props = {
 
 export default function ReportHistoryTable({ data, onOpen }: Props) {
   return (
-    <div className="surface-card report-table-shell">
-      <h2 className="section-header__title">Report History</h2>
-      <table className="report-table">
+    <div className="surface-card report-table-shell analytics-surface">
+      <div className="analytics-surface__header">
+        <div>
+          <div className="analytics-surface__eyebrow">Report history</div>
+          <h3 className="analytics-surface__title">What has already been published</h3>
+          <p className="analytics-surface__subtitle">
+            This table doubles as the audit trail for how the reporting deck has evolved over time.
+          </p>
+        </div>
+      </div>
+      <table className="report-table analytics-table">
         <thead>
           <tr className="text-left">
             <th className="pb-2 pr-4">Name</th>

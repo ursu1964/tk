@@ -43,6 +43,11 @@ export default function TopologyDrilldownCard({ data, onSelectNode }: Props) {
       : applicationCount === 1
         ? "This node has one linked application, so the business-facing impact is probably concentrated in one service."
         : `${applicationCount} linked applications suggest the node can affect several business services at once.`;
+  const ownerTeam = data?.cmdb_context?.owner_team ?? (typeof data?.metadata?.owner_team === "string" ? data.metadata.owner_team : null);
+  const criticality = data?.cmdb_context?.criticality ?? (typeof data?.metadata?.criticality === "string" ? data.metadata.criticality : null);
+  const customerFacing = data?.cmdb_context?.customer_facing ?? (typeof data?.metadata?.customer_facing === "boolean" ? data.metadata.customer_facing : null);
+  const blastRadius = data?.cmdb_context?.blast_radius ?? (typeof data?.metadata?.blast_radius === "string" ? data.metadata.blast_radius : null);
+  const businessEffect = data?.cmdb_context?.business_effect ?? (typeof data?.metadata?.business_effect === "string" ? data.metadata.business_effect : null);
 
   return (
     <section className="rounded-2xl border bg-white p-5 shadow-sm">
@@ -66,6 +71,14 @@ export default function TopologyDrilldownCard({ data, onSelectNode }: Props) {
             </div>
             <div className="mt-2 text-sm text-gray-600">
               Upstream {upstreamCount} · downstream {downstreamCount} · related incidents {incidentCount} · related servers {serverCount} · related applications {applicationCount}
+            </div>
+            <div className="mt-3 rounded-lg border bg-[var(--surface-soft)] p-3 text-xs text-[var(--text-muted)]">
+              <div className="font-semibold text-[var(--text)]">CMDB context</div>
+              <div className="mt-1">Owner team: {ownerTeam ?? "unassigned"}</div>
+              <div className="mt-1">Criticality: {criticality ?? "n/a"}</div>
+              <div className="mt-1">Customer-facing: {customerFacing == null ? "n/a" : customerFacing ? "yes" : "no"}</div>
+              <div className="mt-1">Blast radius: {blastRadius ?? "n/a"}</div>
+              {businessEffect ? <div className="mt-1">{businessEffect}</div> : null}
             </div>
             {onSelectNode ? (
               <button

@@ -13,6 +13,7 @@ from app.runtime.autonomy.execution_engine import execute
 from app.runtime.autonomy.feedback_loop import build_feedback_record
 from app.domain.autonomy.action_ranker import rank_actions
 from app.services.autonomy_ml_service import AutonomyMlService
+from app.services.observability_service import ObservabilityService
 from app.models.autonomy_action_event import AutonomyActionEvent
 from app.models.autonomy_approval_request import AutonomyApprovalRequest
 from app.models.autonomy_shadow_decision import AutonomyShadowDecision
@@ -35,6 +36,7 @@ class AutonomyService:
         self.tenant_repo = TenantRepository(db)
         self.health_service = RuntimeHealthService(db)
         self.ml_service = AutonomyMlService(db)
+        self.observability_service = ObservabilityService(db, tenant_id=self.tenant_id)
         self.policy_gateway = PolicyGateway()
 
     def build_context(self, overrides: dict | None = None) -> dict:
@@ -43,6 +45,7 @@ class AutonomyService:
         open_incidents = int(summary.get("total_open_incidents", 0) or 0)
         sla_breaches = int(summary.get("total_sla_breaches", 0) or 0)
         health = self.health_service.get_ready()
+        observability = self.observability_service.get_status()
         ml = self.ml_service.build_insights(record=False)
         forecast_points = ml["forecast"].get("points", [])
         next_forecast_pressure = float(forecast_points[0]["value"]) if forecast_points else float(ml["forecast"].get("peak", 0) or 0)
@@ -98,6 +101,12 @@ class AutonomyService:
             "worker_enabled": health.get("worker_enabled", False),
             "provider_ok": health.get("provider_ok", False),
             "ready": health.get("ready", False),
+            "observability_context": observability.get("observability_context"),
+            "observability_source": observability.get("observability_context", {}).get("source"),
+            "observability_summary": observability.get("observability_context", {}).get("summary"),
+            "live_pressure": observability.get("latest_pressure", 0.0),
+            "live_chaos": observability.get("live_chaos", observability.get("chaos", 0.0)),
+            "live_metrics": observability.get("live_metrics", {}),
             "signals": signals,
             "summary": summary.get("top_hotspot_server") or "No current hotspot",
             "runbook_hint": "Observe → Analyze → Decide → Validate → Execute → Learn",
@@ -117,6 +126,12 @@ class AutonomyService:
                 merged["chaos_score"] = float(overrides["chaos_score"])
             if "instability" in overrides and overrides["instability"] is not None:
                 merged["instability"] = float(overrides["instability"])
+            if "observability_context" in overrides and overrides["observability_context"] is not None:
+                merged["observability_context"] = dict(overrides["observability_context"])
+            if "retrieved_memories" in overrides and isinstance(overrides["retrieved_memories"], list):
+                merged["retrieved_memories"] = [dict(item) for item in overrides["retrieved_memories"] if isinstance(item, dict)]
+            if "memory_query" in overrides and overrides["memory_query"] not in (None, ""):
+                merged["memory_query"] = str(overrides["memory_query"])
             return merged
         return context
 

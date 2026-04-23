@@ -54,6 +54,7 @@ export default function ExperimentCompareLab() {
   const [loading, setLoading] = useState(true);
   const [comparisonLoading, setComparisonLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [comparisonError, setComparisonError] = useState<string | null>(null);
 
   useEffect(() => {
     async function load() {
@@ -84,6 +85,7 @@ export default function ExperimentCompareLab() {
       }
       try {
         setComparisonLoading(true);
+        setComparisonError(null);
         const [baseline, candidate] = await Promise.all([
           backtestMLOpsModel(baselineModelId),
           backtestMLOpsModel(candidateModelId),
@@ -93,7 +95,7 @@ export default function ExperimentCompareLab() {
         setComparison(compareBacktests(baseline, candidate));
         setError(null);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load backtests");
+        setComparisonError(err instanceof Error ? err.message : "Failed to load backtests");
       } finally {
         setComparisonLoading(false);
       }
@@ -115,6 +117,15 @@ export default function ExperimentCompareLab() {
 
   if (!overview) {
     return <EmptyState title="No MLOps data available" description="The backend returned no models or experiments." />;
+  }
+
+  if (!overview.models.length) {
+    return (
+      <EmptyState
+        title="No models yet"
+        description="Train a model first, then come back here to compare baseline and candidate backtests."
+      />
+    );
   }
 
   return (
@@ -199,6 +210,11 @@ export default function ExperimentCompareLab() {
         <ChartShell title="Metric comparison" subtitle="Numeric deltas across the selected backtests.">
           {comparisonLoading ? (
             <div className="text-sm text-gray-500">Loading backtests...</div>
+          ) : comparisonError ? (
+            <EmptyState
+              title="Backtest not available"
+              description="The selected models could not be backtested right now. Try a different pair or train a fresh model."
+            />
           ) : (
             <div className="space-y-3">
               {comparison?.metrics.length ? (

@@ -2,17 +2,22 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { ControlSection } from "../components/control";
 import { getApplication } from "../api/applications";
+import { getReportPreview } from "../api/reports";
 import ApplicationPressureCard from "../components/applications/ApplicationPressureCard";
 import Header from "../components/layout/Header";
 import ApplicationDetailPanel from "../components/applications/ApplicationDetailPanel";
 import ApplicationRelatedIncidents from "../components/applications/ApplicationRelatedIncidents";
 import ApplicationRelatedServers from "../components/applications/ApplicationRelatedServers";
+import LearningFeedbackCard from "../components/reports/LearningFeedbackCard";
+import LearningLoopRibbon from "../components/shared/LearningLoopRibbon";
 import type { ApplicationDetailRead } from "../types/application";
+import type { ReportLearningSummary } from "../types/report";
 import { hasRouteId, missingRouteIdMessage } from "../lib/detailLoadGuards";
 
 export default function ApplicationDetailPage() {
   const { applicationId } = useParams();
   const [application, setApplication] = useState<ApplicationDetailRead | null>(null);
+  const [learningSummary, setLearningSummary] = useState<ReportLearningSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -28,6 +33,12 @@ export default function ApplicationDetailPage() {
         setLoading(true);
         const result = await getApplication(applicationId);
         setApplication(result);
+        try {
+          const reportPreview = await getReportPreview("7d");
+          setLearningSummary(reportPreview.learning_summary);
+        } catch {
+          setLearningSummary(null);
+        }
         setError(null);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load application detail");
@@ -84,6 +95,10 @@ export default function ApplicationDetailPage() {
     };
   }, [application]);
 
+  const learningLoopNote = learningSummary
+    ? `Today this application view learned where pressure tends to cluster around the service and what usually helps.`
+    : null;
+
   if (loading) return <div>Loading application detail...</div>;
   if (error) return <div className="text-red-600">{error}</div>;
   if (!application) return <div>Application not found.</div>;
@@ -94,10 +109,40 @@ export default function ApplicationDetailPage() {
         title={`Application Detail: ${application.name}`}
         subtitle="Topology-aware application view with linked servers and incidents."
       />
+      <LearningLoopRibbon note={learningLoopNote} />
       <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)] p-3 text-sm text-[var(--text-muted)]">
         Start with the application summary, then use the related servers and incidents to see whether this app is part of a wider
         pressure pattern.
       </div>
+      <ControlSection title="CMDB context" subtitle="This is the ownership and dependency layer behind the application.">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <div className="rounded-2xl border border-[var(--border)] bg-white p-4">
+            <div className="text-sm font-semibold text-[var(--text)]">Owner team</div>
+            <div className="mt-2 text-xl font-semibold text-[var(--ink)]">{application.cmdb_context?.owner_team ?? application.owner ?? "N/A"}</div>
+          </div>
+          <div className="rounded-2xl border border-[var(--border)] bg-white p-4">
+            <div className="text-sm font-semibold text-[var(--text)]">Tier</div>
+            <div className="mt-2 text-xl font-semibold text-[var(--ink)]">{application.cmdb_context?.tier ?? application.tier ?? "N/A"}</div>
+          </div>
+          <div className="rounded-2xl border border-[var(--border)] bg-white p-4">
+            <div className="text-sm font-semibold text-[var(--text)]">Customer-facing</div>
+            <div className="mt-2 text-xl font-semibold text-[var(--ink)]">
+              {application.cmdb_context?.customer_facing ? "Yes" : "No"}
+            </div>
+          </div>
+          <div className="rounded-2xl border border-[var(--border)] bg-white p-4">
+            <div className="text-sm font-semibold text-[var(--text)]">Blast radius</div>
+            <div className="mt-2 text-xl font-semibold text-[var(--ink)]">{application.cmdb_context?.blast_radius ?? "N/A"}</div>
+          </div>
+        </div>
+        <div className="mt-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)] p-4 text-sm text-[var(--text-muted)]">
+          {application.cmdb_context?.business_effect ??
+            "The CMDB context explains how this application influences the rest of the stack and why it matters to the business."}
+        </div>
+      </ControlSection>
+
+      {learningSummary ? <LearningFeedbackCard data={learningSummary} /> : null}
+
       <ControlSection
         title="How to read this application"
         subtitle="These values tell you how broad the footprint is, who owns it, and how strongly it is tied to active incidents."

@@ -22,7 +22,7 @@ export default function IncidentRelatedEventsSection({ events }: Props) {
       ) : (
         <div className="space-y-3">
           {events.map((event) => (
-            <div key={event.id} className="rounded-2xl border border-[var(--border)] bg-[var(--background)] p-3">
+            <div key={event.id} className="rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)] p-3">
               <div className="text-sm font-semibold text-[var(--text)]">
                 {event.source ?? "unknown-source"} · {event.severity ?? "unknown"}
               </div>

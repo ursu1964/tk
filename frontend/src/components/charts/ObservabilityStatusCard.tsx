@@ -36,11 +36,29 @@ export default function ObservabilityStatusCard({ data }: Props) {
         </div>
       </div>
 
+      {data.observability_context ? (
+        <div className="mt-4 rounded-xl border p-3 text-sm text-gray-700">
+          <div className="font-medium text-gray-900">Observability context</div>
+          <div className="mt-1">
+            Source: {data.observability_context.source_system ?? data.observability_context.source ?? "local"}
+            {data.observability_context.available ? " · live metrics available" : " · live metrics unavailable"}
+          </div>
+          {data.observability_context.summary ? <div className="mt-1">{data.observability_context.summary}</div> : null}
+          {data.observability_context.business_effect ? <div className="mt-1 text-gray-600">{data.observability_context.business_effect}</div> : null}
+        </div>
+      ) : null}
+
       {typeof data.local_chaos === "number" ? (
         <div className="mt-4 rounded-xl border p-3 text-sm text-gray-700">
           Local chaos: {data.local_chaos.toFixed(2)}
           {typeof data.live_chaos === "number" ? ` · Live chaos: ${data.live_chaos.toFixed(2)}` : ""}
           {data.prometheus_ok ? " · Prometheus connected" : " · Prometheus unavailable"}
+        </div>
+      ) : null}
+
+      {data.active_alerts ? (
+        <div className="mt-3 rounded-xl border p-3 text-sm text-gray-700">
+          Active alerts: {data.active_alerts.active} · Firing: {data.active_alerts.firing} · Source: {data.active_alerts.source}
         </div>
       ) : null}
 

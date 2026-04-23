@@ -5,6 +5,7 @@ import IncidentPressureChart from "../components/charts/IncidentPressureChart";
 import HotspotServersChart from "../components/charts/HotspotServersChart";
 import ReportTrendSection from "../components/reports/ReportTrendSection";
 import { ControlDecisionCard, ControlPageFrame, ControlSection, EventStreamPanel } from "../components/control";
+import LearningLoopRibbon from "../components/shared/LearningLoopRibbon";
 import WorkflowGuide from "../components/shared/WorkflowGuide";
 import { getAnalyticsSummary, getObservabilityStatus } from "../api/analytics";
 import { getEventStream } from "../api/events";
@@ -57,6 +58,10 @@ export default function CommandCenterPage() {
   if (error) return <div className="p-6 text-red-600">Failed to load command center: {error}</div>;
   if (!analytics || !observability || !report) return <div className="p-6">No command center data available.</div>;
 
+  const learningLoopNote = report.learning_summary
+    ? `Today Command Center learned from the same feedback loop while it tracked live entropy and incident pressure.`
+    : null;
+
   const p1Count = analytics.pressure_breakdown.find((item) => item.priority === 1)?.active_incident_count ?? 0;
   const entropy = observability.chaos;
   const systemState = classifySystemState(entropy);
@@ -76,6 +81,8 @@ export default function CommandCenterPage() {
         { label: "System state", value: systemState, hint: "Trust-layer classification" },
       ]}
     >
+      <LearningLoopRibbon note={learningLoopNote} />
+
       <WorkflowGuide
         title="How to use Command Center"
         intro="Start here when you want the quickest read on the system and the safest next action."

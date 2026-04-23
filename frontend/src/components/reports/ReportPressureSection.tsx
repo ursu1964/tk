@@ -6,9 +6,17 @@ type Props = {
 
 export default function ReportPressureSection({ data }: Props) {
   return (
-    <section className="report-section surface-card report-table-shell">
-      <h2 className="section-header__title">Incident Pressure Breakdown</h2>
-      <table className="report-table">
+    <section className="report-section surface-card report-table-shell analytics-surface">
+      <div className="analytics-surface__header">
+        <div>
+          <div className="analytics-surface__eyebrow">Pressure breakdown</div>
+          <h3 className="analytics-surface__title">Where the weight is accumulating</h3>
+          <p className="analytics-surface__subtitle">
+            Higher weighted pressure means that priority is carrying more operational risk right now.
+          </p>
+        </div>
+      </div>
+      <table className="report-table analytics-table">
         <thead>
           <tr className="text-left">
             <th className="pb-2 pr-4">Priority</th>

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.domain.correlation.correlation_confidence import calculate_correlation_confidence
 from app.domain.sla.breach_risk import calculate_breach_risk
 from app.domain.sla.sla_status import derive_sla_status
+from app.integrations.mcp import CmdbClient, TicketingClient
 from app.repositories.event_repository import EventRepository
 from app.repositories.incident_repository import IncidentRepository
 
@@ -46,6 +47,14 @@ class IncidentDetailService:
             (server.environment for server in related_servers if getattr(server, "environment", None)),
             incident.u_source_system or "unknown",
         )
+        cmdb = CmdbClient(self.db)
+        ticketing = TicketingClient(self.db)
+        cmdb_context = cmdb.incident_context(
+            incident,
+            related_servers=related_servers,
+            related_applications=related_applications,
+        )
+        ticketing_context = ticketing.incident_context(incident)
 
         sla_status = derive_sla_status(
             opened_at=incident.opened_at,
@@ -136,6 +145,8 @@ class IncidentDetailService:
                 "label": breach_risk_label,
             },
             "correlation_confidence": correlation_confidence,
+            "cmdb_context": cmdb_context,
+            "ticketing_context": ticketing_context,
             "related_servers": [
                 {
                     "id": server.id,
@@ -180,6 +191,9 @@ class IncidentDetailService:
                 "cmdb_ci": incident.cmdb_ci,
                 "priority": incident.priority,
                 "environment": environment,
+                "owner_team": cmdb_context.get("owner_team"),
+                "customer_facing": cmdb_context.get("customer_facing"),
+                "criticality": cmdb_context.get("criticality"),
                 "related_servers": related_server_ids,
                 "related_applications": related_application_ids,
                 "related_events": related_event_ids,

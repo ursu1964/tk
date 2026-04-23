@@ -6,9 +6,17 @@ type Props = {
 
 export default function ReportSlaSection({ data }: Props) {
   return (
-    <section className="report-section surface-card report-table-shell">
-      <h2 className="section-header__title">Current SLA Breaches</h2>
-      <table className="report-table">
+    <section className="report-section surface-card report-table-shell analytics-surface">
+      <div className="analytics-surface__header">
+        <div>
+          <div className="analytics-surface__eyebrow">SLA breaches</div>
+          <h3 className="analytics-surface__title">Tickets already past the line</h3>
+          <p className="analytics-surface__subtitle">
+            These incidents are the ones most likely to create business pressure if they stay open.
+          </p>
+        </div>
+      </div>
+      <table className="report-table analytics-table">
         <thead>
           <tr className="text-left">
             <th className="pb-2 pr-4">Incident</th>

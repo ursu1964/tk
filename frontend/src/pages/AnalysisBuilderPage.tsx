@@ -1,13 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { ControlSection } from "../components/control";
 import Header from "../components/layout/Header";
+import ChapterCoachCard from "../components/shared/ChapterCoachCard";
 import WorkflowGuide from "../components/shared/WorkflowGuide";
 import TopologyGraph from "../components/graph/TopologyGraph";
 import TopologyHeatmap from "../components/graph/TopologyHeatmap";
 import ScenarioBuilder from "../components/scenario/ScenarioBuilder";
+import { getIncident, listIncidents } from "../api/incidents";
 import { getTopologySummary } from "../api/topology";
-import { listIncidents } from "../api/incidents";
 import { runAnalysis } from "../api/reports";
 import { predictFusionAction, predictRootCause } from "../api/gnn";
 import type { TopologySummary } from "../types/topology";
@@ -38,9 +39,11 @@ function buildGraphPayload(summary: TopologySummary | null, scenario: string, in
 }
 
 export default function AnalysisBuilderPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const queryIncidentId = searchParams.get("incidentId");
   const [summary, setSummary] = useState<TopologySummary | null>(null);
   const [incidents, setIncidents] = useState<IncidentRead[]>([]);
-  const [incidentId, setIncidentId] = useState<string | null>(null);
+  const [incidentId, setIncidentId] = useState<string | null>(queryIncidentId);
   const [scenario, setScenario] = useState("Restart the database first, then scale the API if pressure remains high.");
   const [prediction, setPrediction] = useState<GnnPrediction | null>(null);
   const [fusion, setFusion] = useState<GnnFusionPrediction | null>(null);
@@ -51,6 +54,14 @@ export default function AnalysisBuilderPage() {
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refreshedAt, setRefreshedAt] = useState<Date>(new Date());
+  const selectedIncidentIdRef = useRef<string | null>(queryIncidentId);
+
+  useEffect(() => {
+    if (queryIncidentId) {
+      selectedIncidentIdRef.current = queryIncidentId;
+      setIncidentId(queryIncidentId);
+    }
+  }, [queryIncidentId]);
 
   useEffect(() => {
     let timer: number | undefined;
@@ -60,8 +71,28 @@ export default function AnalysisBuilderPage() {
         setLoading(true);
         const [topology, incidentRows] = await Promise.all([getTopologySummary(), listIncidents(12, 0)]);
         setSummary(topology);
-        setIncidents(incidentRows);
-        setIncidentId(incidentRows[0]?.sys_id ?? null);
+        const currentIncidentId = selectedIncidentIdRef.current;
+        const nextIncidentId =
+          currentIncidentId && incidentRows.some((incident) => incident.sys_id === currentIncidentId)
+            ? currentIncidentId
+            : incidentRows[0]?.sys_id ?? null;
+        selectedIncidentIdRef.current = nextIncidentId;
+        setIncidentId(nextIncidentId);
+        if (nextIncidentId) {
+          const selectedIncident = incidentRows.find((incident) => incident.sys_id === nextIncidentId);
+          if (selectedIncident) {
+            setIncidents(incidentRows);
+          } else {
+            try {
+              const detail = await getIncident(nextIncidentId);
+              setIncidents([detail, ...incidentRows.filter((incident) => incident.sys_id !== nextIncidentId)]);
+            } catch {
+              setIncidents(incidentRows);
+            }
+          }
+        } else {
+          setIncidents(incidentRows);
+        }
         setAnalysis(null);
         setError(null);
         setRefreshedAt(new Date());
@@ -77,7 +108,7 @@ export default function AnalysisBuilderPage() {
     return () => {
       if (timer) window.clearInterval(timer);
     };
-  }, []);
+  }, [queryIncidentId]);
 
   const graphPayload = useMemo(() => buildGraphPayload(summary, scenario, incidentId), [summary, scenario, incidentId]);
   const selectedIncident = useMemo(
@@ -244,7 +275,15 @@ export default function AnalysisBuilderPage() {
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-        <ScenarioBuilder initialScenario={scenario} onRun={handleRun} running={running} />
+        <div className="space-y-4">
+          <ChapterCoachCard
+            title="How to use the graph scenario box"
+            example="The shared database slows down for a customer-facing tenant, so you test whether a small restart or a smaller blast-radius fix is enough first."
+            mistake="Changing the anchor after you already read the answer and forgetting that the story now belongs to a different ticket or tenant."
+            nextStep="If the answer points to one hot node, open Topology or Action Center to check whether the fix is safe for customers."
+          />
+          <ScenarioBuilder initialScenario={scenario} onRun={handleRun} running={running} />
+        </div>
 
         <section className="surface-card rounded-2xl border bg-white p-4 shadow-sm">
           <div className="mb-3">
@@ -312,6 +351,12 @@ export default function AnalysisBuilderPage() {
         </div>
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_auto]">
           <div className="space-y-3">
+            <ChapterCoachCard
+              title="How to ask the graph"
+              example="What is causing this customer-facing topology issue in the database path?"
+              mistake="Asking for a final answer before anchoring the graph to the right ticket or tenant."
+              nextStep="If the response names a node, inspect that node first and then decide whether to forecast or act."
+            />
             <textarea
               value={question}
               onChange={(event) => setQuestion(event.target.value)}
@@ -387,7 +432,16 @@ export default function AnalysisBuilderPage() {
             <button
               key={incident.sys_id}
               type="button"
-              onClick={() => setIncidentId(incident.sys_id)}
+              onClick={() => {
+                selectedIncidentIdRef.current = incident.sys_id;
+                setIncidentId(incident.sys_id);
+                setSearchParams((current) => {
+                  const next = new URLSearchParams(current);
+                  next.set("incidentId", incident.sys_id);
+                  return next;
+                });
+                setAnalysis(null);
+              }}
               className={`rounded-xl border p-4 text-left transition ${
                 incident.sys_id === incidentId ? "border-black bg-gray-50" : "hover:bg-gray-50"
               }`}

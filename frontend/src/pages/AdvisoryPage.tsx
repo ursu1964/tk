@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ControlDecisionCard, ControlPageFrame, ControlSection } from "../components/control";
 import SimulationModal from "../components/control/SimulationModal";
+import ChapterCoachCard from "../components/shared/ChapterCoachCard";
 import StatusPill from "../components/shared/StatusPill";
 import WorkflowGuide from "../components/shared/WorkflowGuide";
 import { getObservabilityStatus } from "../api/analytics";
@@ -164,6 +165,12 @@ export default function AdvisoryPage() {
       </ControlSection>
 
       <ControlSection title="War-Room Scenario" subtitle="Pick the failure mode before you simulate the response.">
+        <ChapterCoachCard
+          title="How to choose a scenario"
+          example="The slowdown starts in one place and spreads across a customer-facing path, so you pick a cascade-style scenario to see how well the response holds up."
+          mistake="Choosing a scenario that does not match the real shape of the problem."
+          nextStep="After simulation, compare the recommendation with the live signal before you approve."
+        />
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
           {scenarioPresets.map((scenario) => {
             const active = selectedScenario === scenario.code;

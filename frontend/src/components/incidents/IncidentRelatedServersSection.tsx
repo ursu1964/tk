@@ -7,18 +7,23 @@ type Props = {
 
 export default function IncidentRelatedServersSection({ servers }: Props) {
   return (
-    <section className="rounded-2xl border bg-white p-4 shadow-sm">
-      <h2 className="mb-4 text-lg font-semibold">Related Servers</h2>
+    <section className="analytics-surface surface-card p-4">
+      <div className="analytics-surface__header">
+        <div>
+          <div className="analytics-surface__eyebrow">Related servers</div>
+          <h3 className="analytics-surface__title">Servers tied to this incident</h3>
+        </div>
+      </div>
 
       {servers.length === 0 ? (
         <div className="text-sm text-gray-500">No related servers found.</div>
       ) : (
         <div className="space-y-3">
           {servers.map((server) => (
-            <div key={server.id} className="rounded-xl border p-3">
+            <div key={server.id} className="rounded-xl border border-[var(--border)] bg-white p-3">
               <Link
                 to={`/servers/${server.id}`}
-                className="text-sm font-semibold text-blue-600 hover:underline"
+                className="text-sm font-semibold text-[var(--primary-strong)] hover:underline"
               >
                 {server.hostname}
               </Link>
@@ -32,4 +37,3 @@ export default function IncidentRelatedServersSection({ servers }: Props) {
     </section>
   );
 }
-

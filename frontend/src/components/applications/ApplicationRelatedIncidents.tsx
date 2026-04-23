@@ -24,8 +24,13 @@ export default function ApplicationRelatedIncidents({ data }: Props) {
         : `${data.length} linked incidents suggest this application is a recurring pressure point or shared dependency.`;
 
   return (
-    <div className="rounded-2xl border bg-white p-4">
-      <h3 className="mb-4 text-lg font-semibold">Related Incidents</h3>
+    <div className="analytics-surface surface-card p-4">
+      <div className="analytics-surface__header">
+        <div>
+          <div className="analytics-surface__eyebrow">Related incidents</div>
+          <h3 className="analytics-surface__title">Where this app appears in the ticket path</h3>
+        </div>
+      </div>
       <div className="mb-3 rounded-xl border bg-[var(--surface-soft)] p-3 text-sm text-[var(--text-muted)]">{explanation}</div>
       {data.length ? (
         <div className="mb-3 rounded-xl border bg-white p-3 text-xs text-[var(--text-muted)]">
@@ -35,7 +40,7 @@ export default function ApplicationRelatedIncidents({ data }: Props) {
       {data.length === 0 ? (
         <div className="text-sm text-gray-500">No related incidents.</div>
       ) : (
-        <table className="min-w-full text-sm">
+        <table className="report-table analytics-table">
           <thead>
             <tr className="text-left">
               <th className="pb-2 pr-4">Number</th>

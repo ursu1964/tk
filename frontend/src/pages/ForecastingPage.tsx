@@ -7,12 +7,17 @@ import {
   getPredictiveRuns,
   queuePredictiveScenario,
 } from "../api/predictive";
+import { getReportPreview } from "../api/reports";
 import { getIncident, listIncidents } from "../api/incidents";
 import { ControlDecisionCard, ControlPageFrame, ControlSection, ControlStateBadge, ControlTimeline } from "../components/control";
+import LearningFeedbackCard from "../components/reports/LearningFeedbackCard";
+import ChapterCoachCard from "../components/shared/ChapterCoachCard";
+import LearningLoopRibbon from "../components/shared/LearningLoopRibbon";
 import WorkflowGuide from "../components/shared/WorkflowGuide";
 import type { ControlTimelineItem } from "../control/contracts";
 import type { IncidentDetailRead, IncidentRead } from "../types/incident";
 import type { PredictiveRun } from "../types/predictive";
+import type { ReportLearningSummary } from "../types/report";
 import { useRuntimeEvents } from "../hooks/useRuntimeEvents";
 import { readForecastingQueryState, type ForecastingPresetCode } from "../lib/forecastingQuery";
 
@@ -77,6 +82,7 @@ export default function ForecastingPage() {
   const [prediction, setPrediction] = useState<PredictiveRun | null>(null);
   const [predictiveJobState, setPredictiveJobState] = useState<string | null>(null);
   const [history, setHistory] = useState<PredictiveRun[]>([]);
+  const [learningSummary, setLearningSummary] = useState<ReportLearningSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -90,6 +96,12 @@ export default function ForecastingPage() {
         setPredictiveJobState(null);
         const rows = await listIncidents(20, 0);
         setIncidents(rows);
+        try {
+          const reportPreview = await getReportPreview("7d");
+          setLearningSummary(reportPreview.learning_summary);
+        } catch {
+          setLearningSummary(null);
+        }
         const query = readForecastingQueryState(searchParams);
         setSelectedIncidentId(query.incidentId ?? null);
         setScenarioCode(query.scenarioCode);
@@ -205,6 +217,10 @@ export default function ForecastingPage() {
     }
   }
 
+  const learningLoopNote = learningSummary
+    ? `Today Forecasting learned by comparing what the model expected with how the stored runs actually drifted.`
+    : null;
+
   const currentScenario = useMemo(
     () => scenarioPresets.find((scenario) => scenario.code === scenarioCode) ?? scenarioPresets[0],
     [scenarioCode],
@@ -222,6 +238,25 @@ export default function ForecastingPage() {
     params.set("scenario_code", scenarioCode);
     return `/rl-training?${params.toString()}`;
   }, [searchParams, selectedIncidentId, scenarioCode, steps]);
+
+  const businessImpact = useMemo(() => {
+    if (!prediction) return null;
+    const staff = Number(prediction.predictive_insight.predicted_load ?? 0) >= 70 ? 4 : Number(prediction.predictive_insight.predicted_load ?? 0) >= 45 ? 3 : 2;
+    const breaches = Number(prediction.simulation.metrics?.predicted_breaches ?? prediction.comparison.peak_delta ?? 0);
+    const expectedImpact = String(prediction.advisory.expected_impact ?? "Reduce blast radius");
+    const businessValue =
+      breaches >= 3
+        ? "Acting on this forecast now can protect customer experience and keep support effort from snowballing."
+        : staff >= 3
+          ? "The main business win is in preventing more manual work while the incident is still contained."
+          : "This forecast mainly helps you avoid a future support spike by stabilizing the top path early.";
+    return {
+      businessValue,
+      expectedImpact,
+      workload: `${staff} staff recommended`,
+      customerRisk: breaches >= 3 ? "High" : breaches >= 1 ? "Moderate" : "Lower",
+    };
+  }, [prediction]);
 
   if (loading) return <div className="p-6">Loading forecasting...</div>;
   if (error) return <div className="p-6 text-red-600">Failed to load forecasting: {error}</div>;
@@ -290,8 +325,40 @@ export default function ForecastingPage() {
     | {
         mode?: string;
         graph_summary?: { dominant_node?: string | null; dominant_kind?: string | null; global_attention?: number };
-        semantic?: { explanation?: string; recommended_action?: string; confidence?: number; safety?: { approval_required?: boolean } };
-        recommendation?: { action?: string; confidence?: number; reason?: string; advisory_only?: boolean; alternatives?: string[] };
+        semantic?: {
+          explanation?: string;
+          recommended_action?: string;
+          confidence?: number;
+          safety?: { approval_required?: boolean };
+          cmdb_source?: string;
+          cmdb_context?: {
+            owner_team?: string | null;
+            criticality?: string | null;
+            customer_facing?: boolean | null;
+            blast_radius?: string | null;
+            business_effect?: string | null;
+            source?: string | null;
+          };
+        };
+        recommendation?: {
+          action?: string;
+          confidence?: number;
+          reason?: string;
+          advisory_only?: boolean;
+          alternatives?: string[];
+          business_value?: string;
+          why_this_matters?: string;
+          human_approval_required?: boolean;
+          cmdb_source?: string;
+          cmdb_context?: {
+            owner_team?: string | null;
+            criticality?: string | null;
+            customer_facing?: boolean | null;
+            blast_radius?: string | null;
+            business_effect?: string | null;
+            source?: string | null;
+          };
+        };
       }
     | undefined;
   const modelFamilyStrip = [
@@ -391,6 +458,9 @@ export default function ForecastingPage() {
               : `the average pressure drops by ${Math.abs(prediction.comparison.mean_delta).toFixed(2)}`,
       }
     : null;
+  const cmdbContext = incident?.cmdb_context ?? null;
+  const effectiveCmdbContext = cmdbContext ?? hybridReasoning?.recommendation?.cmdb_context ?? hybridReasoning?.semantic?.cmdb_context ?? null;
+  const cmdbSource = effectiveCmdbContext?.source ?? hybridReasoning?.recommendation?.cmdb_source ?? hybridReasoning?.semantic?.cmdb_source ?? "local";
 
   return (
     <ControlPageFrame
@@ -405,8 +475,23 @@ export default function ForecastingPage() {
         { label: "Steps", value: steps },
       ]}
     >
+      <LearningLoopRibbon note={learningLoopNote} />
+
       <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)] p-3 text-sm text-[var(--text-muted)]">
         Start with a ticket, then run a scenario to see how pressure, chaos, and response choices change the forecast.
+      </div>
+      <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-3 text-sm text-slate-700">
+        <div className="font-semibold text-slate-900">Agent lifecycle in this page</div>
+        <pre className="mt-2 whitespace-pre-wrap font-mono text-xs leading-6 text-slate-600">{`signal / tick
+  -> ObservabilityAgent
+  -> DiagnosisAgent
+  -> ForecastAgent
+  -> DecisionAgent
+  -> ExecutionAgent
+  -> outcome / memory / audit trail`}</pre>
+        <div className="mt-2 text-xs text-slate-600">
+          Forecasting sits after observability and diagnosis, then helps the decision step estimate risk before Action Center approves anything.
+        </div>
       </div>
 
       <WorkflowGuide
@@ -479,7 +564,38 @@ export default function ForecastingPage() {
         )}
       </ControlSection>
 
+      <ControlSection title="CMDB context used by the forecast" subtitle="This is the ownership layer that shaped the agent’s answer.">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <div className="rounded-2xl border border-[var(--border)] bg-white p-4">
+            <div className="text-sm font-semibold text-[var(--text)]">Source</div>
+            <div className="mt-2 text-xl font-semibold text-[var(--ink)]">{cmdbSource}</div>
+          </div>
+          <div className="rounded-2xl border border-[var(--border)] bg-white p-4">
+            <div className="text-sm font-semibold text-[var(--text)]">Owner team</div>
+            <div className="mt-2 text-xl font-semibold text-[var(--ink)]">{effectiveCmdbContext?.owner_team ?? "N/A"}</div>
+          </div>
+          <div className="rounded-2xl border border-[var(--border)] bg-white p-4">
+            <div className="text-sm font-semibold text-[var(--text)]">Criticality</div>
+            <div className="mt-2 text-xl font-semibold text-[var(--ink)]">{effectiveCmdbContext?.criticality ?? "N/A"}</div>
+          </div>
+          <div className="rounded-2xl border border-[var(--border)] bg-white p-4">
+            <div className="text-sm font-semibold text-[var(--text)]">Blast radius</div>
+            <div className="mt-2 text-xl font-semibold text-[var(--ink)]">{effectiveCmdbContext?.blast_radius ?? "N/A"}</div>
+          </div>
+        </div>
+        <div className="mt-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)] p-4 text-sm text-[var(--text-muted)]">
+          {effectiveCmdbContext?.business_effect ??
+            "The CMDB context explains which team owns the path and how the forecast should be interpreted in business terms."}
+        </div>
+      </ControlSection>
+
       <ControlSection title="Scenario Builder" subtitle="Tune the forecast path before generating the comparison.">
+        <ChapterCoachCard
+          title="How to build a forecast scenario"
+          example="A slow database outage starts small, then the customer portal begins to lag, so you test whether the pressure keeps climbing."
+          mistake="Using a scenario that is too vague to explain what changed or which tenant feels it first."
+          nextStep="Run the comparison, then use the learning feedback to decide whether to act early."
+        />
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
           {scenarioPresets.map((scenario) => {
             const active = scenario.code === scenarioCode;
@@ -623,6 +739,8 @@ export default function ForecastingPage() {
           </div>
         </div>
       </ControlSection>
+
+      {learningSummary ? <LearningFeedbackCard data={learningSummary} /> : null}
 
       {prediction ? (
         <>
@@ -954,6 +1072,15 @@ export default function ForecastingPage() {
                   <div className="text-[11px] uppercase tracking-wide text-slate-400">Approval Required</div>
                   <div className="font-medium text-slate-800">{hybridReasoning?.semantic?.safety?.approval_required ? "yes" : "no"}</div>
                 </div>
+                <div className="rounded-xl bg-slate-50 px-3 py-2">
+                  <div className="text-[11px] uppercase tracking-wide text-slate-400">CMDB Source</div>
+                  <div className="font-medium text-slate-800">{hybridReasoning?.recommendation?.cmdb_source ?? cmdbSource}</div>
+                </div>
+              </div>
+              <div className="mt-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
+                <div className="font-medium">CMDB-aware reasoning</div>
+                <div className="mt-2">{hybridReasoning?.recommendation?.business_value ?? "No business value returned yet."}</div>
+                <div className="mt-2">{hybridReasoning?.recommendation?.why_this_matters ?? "No CMDB impact summary returned yet."}</div>
               </div>
               <div className="mt-3 text-sm text-slate-600">{hybridReasoning?.semantic?.explanation ?? "Hybrid reasoning is running in shadow mode."}</div>
             </div>
@@ -1084,6 +1211,32 @@ export default function ForecastingPage() {
           </div>
         </ControlSection>
       )}
+
+      {prediction ? (
+        <ControlSection title="Business Impact" subtitle="What this forecast means for customer pain, team effort, and the value of acting now.">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <div className="rounded-2xl border bg-white p-4">
+              <div className="text-sm text-slate-500">Customer risk</div>
+              <div className="mt-1 text-lg font-semibold">{businessImpact?.customerRisk ?? "n/a"}</div>
+              <div className="mt-2 text-sm text-slate-600">
+                Higher risk means the forecast is more likely to affect customers and create support work.
+              </div>
+            </div>
+            <div className="rounded-2xl border bg-white p-4">
+              <div className="text-sm text-slate-500">Workload</div>
+              <div className="mt-1 text-lg font-semibold">{businessImpact?.workload ?? "n/a"}</div>
+              <div className="mt-2 text-sm text-slate-600">
+                More staffing usually means more coordination cost, but also more protection against a growing incident.
+              </div>
+            </div>
+            <div className="rounded-2xl border bg-white p-4">
+              <div className="text-sm text-slate-500">Expected impact</div>
+              <div className="mt-1 text-lg font-semibold">{businessImpact?.expectedImpact ?? "n/a"}</div>
+              <div className="mt-2 text-sm text-slate-600">{businessImpact?.businessValue ?? "Run a forecast to see the business value."}</div>
+            </div>
+          </div>
+        </ControlSection>
+      ) : null}
     </ControlPageFrame>
   );
 }

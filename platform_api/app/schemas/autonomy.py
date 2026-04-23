@@ -17,6 +17,7 @@ class AutonomyContextRead(BaseModel):
     signals: list[str]
     summary: str
     runbook_hint: str
+    retrieved_memories: list[dict] = Field(default_factory=list)
 
 
 class AutonomyDecisionRequest(BaseModel):

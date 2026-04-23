@@ -5,7 +5,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
   cd "$ROOT_DIR"
-  docker compose stop backend analytics-worker marl-worker outbound-worker frontend >/dev/null 2>&1 || true
+  docker compose stop backend analytics-worker marl-worker predictive-worker outbound-worker frontend >/dev/null 2>&1 || true
   docker compose up -d db >/dev/null
   docker compose run --rm --no-deps \
     -v "$ROOT_DIR/mock_data:/tmp/bootstrap-analysis:ro" \
@@ -14,7 +14,7 @@ if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; 
     --servers /tmp/bootstrap-analysis/servers.csv \
     --applications /tmp/bootstrap-analysis/applications.csv \
     --events /tmp/bootstrap-analysis/events.csv
-  docker compose up -d --build backend analytics-worker marl-worker outbound-worker frontend >/dev/null
+  docker compose up -d --build backend analytics-worker marl-worker predictive-worker outbound-worker frontend >/dev/null
   exit 0
 fi
 

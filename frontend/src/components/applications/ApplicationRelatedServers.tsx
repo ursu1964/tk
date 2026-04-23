@@ -15,8 +15,13 @@ export default function ApplicationRelatedServers({ data }: Props) {
         : `${data.length} linked servers mean the application has a wider footprint and can influence more of the estate.`;
 
   return (
-    <div className="rounded-2xl border bg-white p-4">
-      <h3 className="mb-4 text-lg font-semibold">Related Servers</h3>
+    <div className="analytics-surface surface-card p-4">
+      <div className="analytics-surface__header">
+        <div>
+          <div className="analytics-surface__eyebrow">Related servers</div>
+          <h3 className="analytics-surface__title">Hosts tied to this application</h3>
+        </div>
+      </div>
       <div className="mb-3 rounded-xl border bg-[var(--surface-soft)] p-3 text-sm text-[var(--text-muted)]">{explanation}</div>
       {data.length === 0 ? (
         <div className="text-sm text-gray-500">No related servers.</div>
@@ -26,7 +31,7 @@ export default function ApplicationRelatedServers({ data }: Props) {
             <button
               key={item.id}
               onClick={() => navigate(`/servers/${item.id}`)}
-              className="block w-full rounded-xl border p-3 text-left hover:bg-gray-50"
+              className="block w-full rounded-xl border border-[var(--border)] bg-white p-3 text-left transition hover:border-[var(--primary)] hover:bg-[var(--surface-soft)]"
             >
               <div className="font-medium">{item.hostname}</div>
               <div className="text-sm text-gray-600">

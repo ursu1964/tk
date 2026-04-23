@@ -7,6 +7,7 @@ from typing import Any, Callable
 from sqlalchemy.orm import Session
 
 from app.ai.hybrid.pipeline import build_hybrid_reasoning
+from app.ai.memory.retriever import build_memory_query_text, build_query_embedding_from_text, build_topic_key, retrieve_similar_memories
 from app.ai.orchestration.orchestrator import orchestrate
 from app.ai.pipeline import plan_pipeline
 from app.ai.rl.model import RLModel
@@ -34,7 +35,42 @@ class CognitiveService:
             return record
         from app.models.agent_memory import AgentMemory
 
-        row = AgentMemory(context_type=context_type, data=data)
+        incident_id = str(data.get("incident_id") or "")
+        topic_key = str(data.get("topic_key") or "")
+        action_value = data.get("action")
+        if isinstance(action_value, dict):
+            action_value = action_value.get("action") or action_value.get("label") or action_value.get("type")
+        action_text = str(action_value or "")
+        result_status = str(data.get("result_status") or data.get("result") or data.get("status") or "shadow")
+        topic_key = str(
+            data.get("topic_key")
+            or build_topic_key(
+                incident_id,
+                action_text,
+                result_status,
+                data.get("memory_query"),
+                data.get("root_cause"),
+                data.get("summary"),
+            )
+        )
+        success = data.get("success")
+        if success is None:
+            success = bool(
+                data.get("result", {}).get("shadow", {}).get("status") == "simulated"
+                if isinstance(data.get("result"), dict)
+                else False
+            )
+        summary = str(data.get("summary") or f"{incident_id or 'unknown'} {action_text or 'action'} {result_status}")
+        row = AgentMemory(
+            context_type=context_type,
+            incident_id=incident_id or None,
+            topic_key=topic_key or None,
+            action=action_text or None,
+            result_status=result_status or None,
+            success=bool(success),
+            summary=summary[:500],
+            data=data,
+        )
         self.db.add(row)
         self.db.commit()
         self.db.refresh(row)
@@ -138,6 +174,30 @@ class CognitiveService:
         )
         root_cause = predict_root_cause(FusionPolicy().gnn, graph_sample)
         fusion = predict_action(graph_sample)
+        memory_query = build_memory_query_text(
+            incident_detail.get("short_description"),
+            incident_detail.get("description"),
+            context.get("summary"),
+            context.get("zone"),
+            scenario_code,
+            topology.get("system_chaos"),
+        )
+        retrieved_memories = retrieve_similar_memories(
+            db=self.db,
+            query_text=memory_query,
+            query_embedding=build_query_embedding_from_text(
+                incident_detail.get("short_description"),
+                incident_detail.get("description"),
+                context.get("summary"),
+                context.get("zone"),
+                scenario_code,
+                topology.get("system_chaos"),
+                context.get("chaos_score"),
+                context.get("priority"),
+            ),
+            incident_id=incident_id,
+            limit=5,
+        )
 
         prediction = self._build_prediction(
             incident_detail=incident_detail,
@@ -156,6 +216,7 @@ class CognitiveService:
             anomaly_summary=prediction["anomaly_summary"],
             advisory=prediction["advisory"],
             shadow_ai_plan=prediction["shadow_ai_plan"],
+            retrieved_memories=retrieved_memories,
         )
 
         plan_context = {
@@ -184,6 +245,9 @@ class CognitiveService:
             "plan_status": plan["status"],
             "retraining": retraining.get("status"),
             "observed_at": datetime.now(timezone.utc).isoformat(),
+            "retrieved_memories": retrieved_memories,
+            "retrieved_memory_count": len(retrieved_memories),
+            "memory_query": memory_query,
         }
         stored_memory = memory_sink("cognitive_run", memory) if memory_sink is not None else self._store_memory("cognitive_run", memory)
 

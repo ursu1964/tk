@@ -1,4 +1,6 @@
 import ExecutiveRiskSummaryCard from "./ExecutiveRiskSummaryCard";
+import BusinessImpactCard from "./BusinessImpactCard";
+import LearningFeedbackCard from "./LearningFeedbackCard";
 import OperationalBriefCard from "./OperationalBriefCard";
 import RecommendedActionsSection from "./RecommendedActionsSection";
 import ReportAnalyticsSection from "./ReportAnalyticsSection";
@@ -67,6 +69,13 @@ export default function ReportsPreviewSection({
       />
 
       <ExecutiveRiskSummaryCard data={data.executive_summary} />
+      <BusinessImpactCard
+        operationalBrief={data.operational_brief}
+        forecastSummary={data.forecast_summary}
+        analyticsSummary={data.analytics_summary}
+        executiveSummary={data.executive_summary}
+      />
+      <LearningFeedbackCard data={data.learning_summary} />
       <section className="report-section surface-card p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>

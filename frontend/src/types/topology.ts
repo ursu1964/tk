@@ -1,8 +1,14 @@
+import type { CmdbContext } from "./cmdb";
+
 export type TopologyNodeSummary = {
   node: string;
   kind: string;
   base_chaos: number;
   effective_chaos: number;
+  owner_team?: string | null;
+  customer_facing?: boolean;
+  dependency_count?: number;
+  blast_radius?: string | null;
 };
 
 export type TopologyIntelligence = {
@@ -50,6 +56,7 @@ export type TopologyNodeDetail = {
   kind: string;
   label: string;
   metadata: Record<string, unknown>;
+  cmdb_context?: CmdbContext | null;
   base_chaos: number;
   effective_chaos: number;
   upstream: string[];

@@ -74,10 +74,45 @@ export type ObservabilityStatus = {
     available: boolean;
     source: string;
   };
+  active_alerts?: {
+    available: boolean;
+    active: number;
+    firing: number;
+    source: string;
+  };
   pressure_series: MetricSeriesPoint[];
   breach_series: MetricSeriesPoint[];
   latest_pressure: number;
   metrics_available: string[];
+  observability_context?: {
+    source?: string | null;
+    source_system?: string | null;
+    available?: boolean;
+    summary?: string | null;
+    business_effect?: string | null;
+    alerts?: {
+      available?: boolean;
+      active?: number;
+      firing?: number;
+      source?: string | null;
+    };
+    signals?: {
+      anomaly?: number;
+      volatility?: number;
+      instability?: number;
+      chaos?: number;
+      latest_pressure?: number;
+    };
+    live_metrics?: {
+      cpu: number;
+      memory: number;
+      latency_p95: number;
+      error_rate: number;
+      request_rate: number;
+      available: boolean;
+      source: string;
+    };
+  };
   topology?: {
     node_count: number;
     edge_count: number;

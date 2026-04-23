@@ -74,6 +74,22 @@ bash scripts/bootstrap_analysis.sh
 
 The bootstrap script runs Docker Compose from the repo root, copies the bundled sample CSVs into the backend container, upgrades the backend schema first, then seeds only missing data in the same database the app uses.
 
+## GitHub Deployment Secrets
+
+The GitHub deploy workflows expect these secrets to be configured in the repository or environment settings:
+
+- `DEPLOY_HOST`
+- `DEPLOY_USER`
+- `DEPLOY_KEY`
+- `DEPLOY_PATH`
+- `DEPLOY_BACKEND_URL`
+- `DEPLOY_PROMETHEUS_URL`
+- `DEPLOY_GRAFANA_URL`
+- `DEPLOY_ALERTMANAGER_URL` if you use the rollback or verification workflows
+- `DEPLOY_REPORTS_URL` if you want the release verification job to check the Reports UI
+
+Add them in GitHub under `Settings -> Secrets and variables -> Actions` or in the selected GitHub Environment. The deploy job uses SSH to pull the repo and run `./scripts/deploy.sh .env.prod`, so `DEPLOY_KEY` should be a private key that can log into the deployment host.
+
 ## Cognitive Demo
 
 The end-to-end cognitive path now runs locally through the API and stores its run memory in the existing `agent_memory` table.

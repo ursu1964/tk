@@ -79,6 +79,7 @@ def build_predictive_insight(
             "trend": round(entropy_trend, 4),
             "forecast": round(entropy_forecast, 4),
         },
+        "entropy_forecast_value": round(entropy_forecast, 4),
         "pre_incident_detection": {
             "risk_score": round(risk_score, 4),
             "classification": classification,

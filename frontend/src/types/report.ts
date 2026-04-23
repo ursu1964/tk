@@ -39,6 +39,32 @@ export type ReportForecastSummary = {
   growth_risk: string;
 };
 
+export type ReportLearningActionFeedback = {
+  action_count: number;
+  success_rate: number;
+  recent_success_rate: number;
+  top_action?: string | null;
+  top_action_success_rate: number;
+  top_action_count: number;
+  source: string;
+};
+
+export type ReportLearningForecastFeedback = {
+  run_count: number;
+  consistency_score: number;
+  avg_peak_drift: number;
+  avg_mean_drift: number;
+  avg_confidence_drift: number;
+  trend_agreement_rate: number;
+  source: string;
+};
+
+export type ReportLearningSummary = {
+  action_feedback: ReportLearningActionFeedback;
+  forecast_feedback: ReportLearningForecastFeedback;
+  learning_note: string;
+};
+
 export type ReportPack = {
   title: string;
   window: ReportWindow;
@@ -46,6 +72,7 @@ export type ReportPack = {
   operational_brief: OperationalBrief;
   analytics_summary: ReportAnalyticsSummary;
   forecast_summary: ReportForecastSummary;
+  learning_summary: ReportLearningSummary;
   recommended_actions: string[];
   print_mode: boolean;
 };
@@ -834,6 +861,24 @@ export type AgentMemory = {
   created_at: string;
 };
 
+export type RetrievedMemory = {
+  id: string;
+  context_type: string;
+  incident_id?: string | null;
+  action?: string | Record<string, unknown> | null;
+  result?: string | Record<string, unknown> | null;
+  summary: string;
+  score: number;
+  source: string;
+  topic_key?: string | null;
+  success?: boolean | null;
+  freshness?: number;
+  age_hours?: number;
+  created_at?: string | null;
+  match_reasons: string[];
+  data?: Record<string, unknown>;
+};
+
 export type AgentApproval = {
   id: string;
   action: string;
@@ -896,6 +941,25 @@ export type AutonomyContext = {
   pressure: number;
   chaos_score: number;
   instability: number;
+  cmdb_context?: {
+    source?: string | null;
+    owner_team?: string | null;
+    tier?: string | null;
+    environment?: string | null;
+    customer_facing?: boolean | null;
+    criticality?: string | null;
+    dependency_count?: number | null;
+    blast_radius?: string | null;
+    business_effect?: string | null;
+  } | null;
+  observability_context?: {
+    source?: string | null;
+    source_system?: string | null;
+    summary?: string | null;
+    business_effect?: string | null;
+    available?: boolean | null;
+  } | null;
+  retrieved_memories?: RetrievedMemory[];
   total_open_incidents: number;
   total_sla_breaches: number;
   worker_enabled: boolean;
@@ -1009,6 +1073,7 @@ export type ActionCenterAnalysisRequest = {
   signals?: string[];
   summary?: string | null;
   text?: string | null;
+  trace_context?: Record<string, unknown>;
 };
 
 export type ActionCenterAnalysis = {

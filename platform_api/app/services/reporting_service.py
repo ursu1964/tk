@@ -11,6 +11,7 @@ from app.domain.reporting.report_pack_builder import build_report_pack
 from app.domain.reporting.time_window import resolve_time_window
 from app.repositories.report_snapshot_repository import ReportSnapshotRepository
 from app.repositories.report_repository import ReportRepository
+from app.services.feedback_service import FeedbackService
 
 
 class ReportingService:
@@ -18,6 +19,7 @@ class ReportingService:
         self.repo = ReportRepository(db)
         self.snapshot_repo = snapshot_repo
         self.db = db
+        self.feedback = FeedbackService(db)
 
     def build_report(
         self,
@@ -32,6 +34,7 @@ class ReportingService:
         bucket = "hour" if (window_end - window_start).days <= 2 else "day"
         analytics = self._build_analytics(window_start, window_end, bucket=bucket)
         forecast = self._build_forecast(analytics)
+        learning = self.feedback.build_summary()
 
         return build_report_pack(
             preset=resolved_preset,
@@ -39,6 +42,7 @@ class ReportingService:
             end_at=window_end.isoformat(),
             analytics=analytics,
             forecast=forecast,
+            learning=learning,
             print_mode=print_mode,
         )
 

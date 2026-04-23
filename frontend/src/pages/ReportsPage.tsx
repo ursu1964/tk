@@ -54,6 +54,7 @@ import {
 } from "../api/reports";
 import { getCurrentTenant, getTenantSummary } from "../api/tenants";
 import DistributionStateCard from "../components/reports/DistributionStateCard";
+import LearningLoopRibbon from "../components/shared/LearningLoopRibbon";
 import GovernanceStatusBanner from "../components/reports/GovernanceStatusBanner";
 import PrintReportLayout from "../components/reports/PrintReportLayout";
 import PolicyStatusBanner from "../components/reports/PolicyStatusBanner";
@@ -152,6 +153,10 @@ export default function ReportsPage() {
   const [analyticsJobStatus, setAnalyticsJobStatus] = useState<AnalyticsJobStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const learningLoopNote = data
+    ? `Today the report deck learned from ${data.learning_summary.action_feedback.action_count} action outcomes and ${data.learning_summary.forecast_feedback.run_count} predictive runs.`
+    : null;
 
   const releaseEvidence = useMemo(() => {
     const artifact = buildLiveReleaseReportArtifact({
@@ -822,6 +827,8 @@ export default function ReportsPage() {
 
   return (
     <PrintReportLayout printMode={printMode}>
+      <LearningLoopRibbon note={learningLoopNote} className="no-print mb-4 flex items-center gap-3 rounded-full border border-[var(--border)] bg-[var(--surface-soft)] px-4 py-2 text-xs text-[var(--text-muted)]" />
+
       <Suspense fallback={<div className="rounded-2xl border bg-white p-5 text-sm text-gray-500 shadow-sm">Loading preview...</div>}>
         <ReportsPreviewSection
           data={data}

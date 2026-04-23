@@ -38,8 +38,14 @@ jobs:
     steps:
       - name: Check deployment configuration
         run: |
-          if [ -z "${DEPLOY_HOST}" ] || [ -z "${DEPLOY_USER}" ] || [ -z "${DEPLOY_KEY}" ] || [ -z "${DEPLOY_PATH}" ]; then
-            echo "Missing deployment configuration secrets."
+          missing=()
+          [ -z "${DEPLOY_HOST}" ] && missing+=("DEPLOY_HOST")
+          [ -z "${DEPLOY_USER}" ] && missing+=("DEPLOY_USER")
+          [ -z "${DEPLOY_KEY}" ] && missing+=("DEPLOY_KEY")
+          [ -z "${DEPLOY_PATH}" ] && missing+=("DEPLOY_PATH")
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "Missing deployment configuration secrets: ${missing[*]}"
+            echo "Add them in GitHub repo Settings -> Secrets and variables -> Actions, or in the selected Environment secrets."
             exit 1
           fi
 
@@ -72,8 +78,13 @@ jobs:
 
       - name: Check smoke configuration
         run: |
-          if [ -z "${DEPLOY_BACKEND_URL}" ] || [ -z "${DEPLOY_PROMETHEUS_URL}" ] || [ -z "${DEPLOY_GRAFANA_URL}" ]; then
-            echo "Missing smoke verification configuration secrets."
+          missing=()
+          [ -z "${DEPLOY_BACKEND_URL}" ] && missing+=("DEPLOY_BACKEND_URL")
+          [ -z "${DEPLOY_PROMETHEUS_URL}" ] && missing+=("DEPLOY_PROMETHEUS_URL")
+          [ -z "${DEPLOY_GRAFANA_URL}" ] && missing+=("DEPLOY_GRAFANA_URL")
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "Missing smoke verification configuration secrets: ${missing[*]}"
+            echo "Add them in GitHub repo Settings -> Secrets and variables -> Actions, or in the selected Environment secrets."
             exit 1
           fi
 
