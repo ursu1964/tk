@@ -14,6 +14,8 @@ class DeploymentRehearsalService:
         self._observability_service = RuntimeHealthService(db=object())
 
     def _read_manifest(self) -> str:
+        if not self.manifest_path.exists():
+            return ""
         return self.manifest_path.read_text(encoding="utf-8")
 
     def _check_markers(self, manifest: str) -> tuple[list[str], list[str]]:
@@ -80,12 +82,17 @@ class DeploymentRehearsalService:
 
     def get_rehearsal(self) -> dict:
         manifest = self._read_manifest()
+        manifest_missing = not manifest
         checks, missing = self._check_markers(manifest)
         kubectl_result = self._kubectl_dry_run()
         ready = not missing and kubectl_result["ready"]
 
         if not missing and not kubectl_result["available"]:
             ready = True
+
+        if manifest_missing:
+            missing.insert(0, f"manifest missing: {self.manifest_path}")
+            ready = False
 
         return {
             "overall_status": "ready" if ready else "not_ready",
@@ -99,6 +106,7 @@ class DeploymentRehearsalService:
 
     def get_rollout_rehearsal(self) -> dict:
         manifest = self._read_manifest()
+        manifest_missing = not manifest
         checks, missing = self._check_markers(manifest)
         kubectl_result = self._kubectl_dry_run()
 
@@ -134,6 +142,10 @@ class DeploymentRehearsalService:
 
         if not missing and not kubectl_result["available"]:
             ready = canary_ready and rollback_ready
+
+        if manifest_missing:
+            missing.insert(0, f"manifest missing: {self.manifest_path}")
+            ready = False
 
         return {
             "overall_status": "ready" if ready else "not_ready",

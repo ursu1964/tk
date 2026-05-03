@@ -275,7 +275,7 @@ export default function RLTrainingPage() {
                   Top action: {topSample ? displayActionLabel(topSample.action) : "pending"}
                 </div>
                 <div className="mt-1 text-xs text-gray-500">
-                  State features: {sample.state_features.slice(0, 4).join(", ")}
+                  State features: {(sample.state_features ?? []).slice(0, 4).join(", ") || "n/a"}
                 </div>
               </div>
             ))}
